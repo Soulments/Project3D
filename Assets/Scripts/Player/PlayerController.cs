@@ -49,8 +49,12 @@ public class PlayerController : MonoBehaviour
         _animator?.SetBool(IsRunModeHash, _isRunMode);
     }
 
+    void OnEnable()
+        => EventBus.OnPlayerDied += SetDead;
+
     void OnDisable()
     {
+        EventBus.OnPlayerDied -= SetDead;
         _input.Player.Jump.performed -= OnJump;
         _input.Player.Sprint.performed -= OnSprintToggle;
         _input.Player.Disable();
@@ -90,7 +94,7 @@ public class PlayerController : MonoBehaviour
 
     /// <summary>
     /// 이동 방향 계산 + Animator 파라미터 갱신
-    /// 실제 이동은 OnAnimatorMove()의 Root Motion이 담당
+    /// 실제 이동은 ApplyRootMotion()의 Root Motion이 담당
     /// </summary>
     private void HandleMove()
     {
@@ -120,12 +124,11 @@ public class PlayerController : MonoBehaviour
 
     /// <summary>
     /// Root Motion 이동에 중력/점프 수직 속도를 합산해 CharacterController에 전달
-    /// Apply Root Motion이 켜져 있을 때 Unity가 자동 호출
+    /// Model에 부착된 AnimatorMoveRelay가 이 메서드를 호출
     /// </summary>
-    private void OnAnimatorMove()
+    public void ApplyRootMotion(Animator sourceAnimator)
     {
-        // Root Motion의 수평 이동 + 수직 속도(중력/점프) 합산
-        Vector3 deltaPos = _animator.deltaPosition;
+        Vector3 deltaPos = sourceAnimator.deltaPosition;
         deltaPos.y = _verticalVelocity * Time.deltaTime;
         _characterController.Move(deltaPos);
     }
