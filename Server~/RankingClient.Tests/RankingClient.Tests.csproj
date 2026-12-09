@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>RankingClient.Tests</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <StartupObject>RankingClientTests.TestMain</StartupObject>
+    <!-- 코어 소스는 전역 네임스페이스(Unity 스타일)라 Nullable 주석이 없다 -->
+    <NoWarn>$(NoWarn);CS8618</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Unity와 같은 조건(.NET Standard 2.1, C# 9)으로 컴파일된 코어 -->
+    <ProjectReference Include="../RankingClient.Core/RankingClient.Core.csproj" />
+    <!-- 통합 테스트용 실제 서버 -->
+    <ProjectReference Include="../RankingServer/RankingServer.csproj" />
+  </ItemGroup>
+
+</Project>
