@@ -9,11 +9,7 @@ public class EnemyTelegraph : MonoBehaviour
     [SerializeField] private Color _warnColor = new Color(1f, 0.25f, 0.2f);
     [SerializeField] private Transform _areaIndicator;
 
-    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-
-    private SkinnedMeshRenderer[] _renderers;
-    private Color[] _baseColors;
-    private MaterialPropertyBlock _block;
+    private CharacterEffects _effects;
     private float _duration;
     private float _elapsed;
     private float _areaRadius;
@@ -21,18 +17,7 @@ public class EnemyTelegraph : MonoBehaviour
 
     void Awake()
     {
-        _block = new MaterialPropertyBlock();
-        _renderers = GetComponentsInChildren<SkinnedMeshRenderer>();
-
-        // 재질의 원래 색(변종 틴트 포함)에서 경고색으로 섞는다
-        _baseColors = new Color[_renderers.Length];
-        for (int i = 0; i < _renderers.Length; i++)
-        {
-            Material material = _renderers[i].sharedMaterial;
-            _baseColors[i] = material != null && material.HasProperty(BaseColorId)
-                ? material.GetColor(BaseColorId)
-                : Color.white;
-        }
+        _effects = GetComponent<CharacterEffects>();
 
         if (_areaIndicator != null)
             _areaIndicator.gameObject.SetActive(false);
@@ -58,8 +43,7 @@ public class EnemyTelegraph : MonoBehaviour
         if (!_active) return;
         _active = false;
 
-        foreach (SkinnedMeshRenderer r in _renderers)
-            r.SetPropertyBlock(null);
+        if (_effects != null) _effects.ClearTint();
         if (_areaIndicator != null)
             _areaIndicator.gameObject.SetActive(false);
     }
@@ -74,11 +58,7 @@ public class EnemyTelegraph : MonoBehaviour
 
     private void ApplyProgress(float t)
     {
-        for (int i = 0; i < _renderers.Length; i++)
-        {
-            _block.SetColor(BaseColorId, Color.Lerp(_baseColors[i], _warnColor, t));
-            _renderers[i].SetPropertyBlock(_block);
-        }
+        if (_effects != null) _effects.SetTint(_warnColor, t);
 
         if (_areaIndicator != null && _areaRadius > 0f)
         {
