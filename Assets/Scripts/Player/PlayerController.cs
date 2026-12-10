@@ -8,6 +8,7 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private CharacterStatData _statData;
     [SerializeField] private Animator _animator;
     [SerializeField] private float _jumpForce = 5f;
+    [SerializeField] private PlayerHitData _hitData;
 
     private CharacterController _characterController;
     private SkillHandler _skillHandler;
@@ -15,6 +16,11 @@ public class PlayerController : MonoBehaviour
     private Vector2 _moveDir;
     private float _verticalVelocity;
     private PlayerState _currentState = PlayerState.Idle;
+    private float _staggerEndTime;
+    private float _nextStaggerTime;
+
+    /// <summary>피격 경직 중인가 — 공격 입력을 막는 데 쓴다</summary>
+    public bool IsStaggered => _currentState == PlayerState.Hit;
     private const float Gravity = -9.81f;
 
     // Ctrl 토글로 달리기/걷기 모드 전환 — 기본값 달리기
@@ -52,11 +58,15 @@ public class PlayerController : MonoBehaviour
     }
 
     void OnEnable()
-        => EventBus.OnPlayerDied += SetDead;
+    {
+        EventBus.OnPlayerDied += SetDead;
+        EventBus.OnPlayerDamaged += TryStagger;
+    }
 
     void OnDisable()
     {
         EventBus.OnPlayerDied -= SetDead;
+        EventBus.OnPlayerDamaged -= TryStagger;
         _input.Player.Jump.performed -= OnJump;
         _input.Player.Sprint.performed -= OnSprintToggle;
         _input.Player.Disable();
@@ -73,6 +83,9 @@ public class PlayerController : MonoBehaviour
             case PlayerState.Move:
             case PlayerState.Jump:
                 HandleMove();
+                break;
+            case PlayerState.Hit:
+                if (Time.time >= _staggerEndTime) _currentState = PlayerState.Idle;
                 break;
             case PlayerState.Dead:
                 break;
@@ -149,7 +162,7 @@ public class PlayerController : MonoBehaviour
     /// </summary>
     private void OnJump(InputAction.CallbackContext ctx)
     {
-        if (_currentState == PlayerState.Dead) return;
+        if (_currentState == PlayerState.Dead || _currentState == PlayerState.Hit) return;
         if (!_characterController.isGrounded) return;
         if (_skillHandler != null && _skillHandler.IsCasting) return; // 점프가 스킬 모션을 끊지 않도록
         _verticalVelocity = _jumpForce;
@@ -158,13 +171,26 @@ public class PlayerController : MonoBehaviour
     }
 
     /// <summary>
-    /// 피격 처리 — Phase 2 HitBox에서 호출 예정
+    /// 피격 경직 — EventBus OnPlayerDamaged 구독으로 호출
+    /// 공중, 스킬 시전 중(슈퍼아머), 직전 경직의 쿨타임 중에는 데미지만 받고 끊기지 않는다
     /// </summary>
-    public void OnHit()
+    private void TryStagger()
     {
-        if (_currentState == PlayerState.Dead) return;
+        if (_hitData == null) return;
+        if (_currentState != PlayerState.Idle && _currentState != PlayerState.Move) return;
+        if (_skillHandler != null && _skillHandler.IsCasting) return;
+        if (Time.time < _nextStaggerTime) return;
+
         _currentState = PlayerState.Hit;
-        _animator?.SetTrigger(HitHash);
+        _staggerEndTime = Time.time + _hitData.staggerSeconds;
+        _nextStaggerTime = Time.time + _hitData.staggerCooldown;
+
+        if (_skillHandler != null) _skillHandler.CancelBasicAttack();
+        if (_animator != null)
+        {
+            _animator.SetFloat(SpeedHash, 0f);
+            _animator.SetTrigger(HitHash);
+        }
     }
 
     /// <summary>

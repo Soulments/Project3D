@@ -34,6 +34,8 @@ public class PlayerHealth : MonoBehaviour, IDamageable
 
         if (_currentHP <= 0f)
             Die();
+        else
+            EventBus.PlayerDamaged();
     }
 
     /// <summary>회복 처리.</summary>

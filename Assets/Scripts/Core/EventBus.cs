@@ -11,6 +11,10 @@ public static class EventBus
     /// <summary>플레이어 HP 변경 (현재 HP, 최대 HP)</summary>
     public static event Action<float, float> OnPlayerHPChanged;
 
+    /// <summary>플레이어가 데미지를 받고 살아남음 — 피격 리액션용</summary>
+    public static event Action OnPlayerDamaged;
+    public static void PlayerDamaged() => OnPlayerDamaged?.Invoke();
+
     /// <summary>플레이어 사망</summary>
     public static event Action OnPlayerDied;
 
