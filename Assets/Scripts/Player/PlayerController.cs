@@ -10,6 +10,7 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private float _jumpForce = 5f;
 
     private CharacterController _characterController;
+    private SkillHandler _skillHandler;
     private PlayerInputActions _input;
     private Vector2 _moveDir;
     private float _verticalVelocity;
@@ -30,6 +31,7 @@ public class PlayerController : MonoBehaviour
     void Awake()
     {
         _characterController = GetComponent<CharacterController>();
+        _skillHandler = GetComponent<SkillHandler>();
         _input = new PlayerInputActions();
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
@@ -149,6 +151,7 @@ public class PlayerController : MonoBehaviour
     {
         if (_currentState == PlayerState.Dead) return;
         if (!_characterController.isGrounded) return;
+        if (_skillHandler != null && _skillHandler.IsCasting) return; // 점프가 스킬 모션을 끊지 않도록
         _verticalVelocity = _jumpForce;
         _currentState = PlayerState.Jump;
         _animator?.SetTrigger(JumpHash);

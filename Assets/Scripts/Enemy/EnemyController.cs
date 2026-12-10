@@ -11,7 +11,7 @@ using UnityEngine.AI;
 /// 행동은 SO(_behaviorData) 또는 SetBehavior()로 주입해 코드 수정 없이 교체한다
 /// </summary>
 [RequireComponent(typeof(NavMeshAgent), typeof(EnemyHealth))]
-public class EnemyController : MonoBehaviour
+public class EnemyController : MonoBehaviour, IStunnable
 {
     [SerializeField] private CharacterStatData _statData;
     [SerializeField] private EnemyAIData _aiData;
@@ -42,6 +42,7 @@ public class EnemyController : MonoBehaviour
     private float _stateTimer;
     private float _repathTimer;
     private float _lastAttackTime = float.NegativeInfinity;
+    private float _stunUntil;
 
     /// <summary>현재 FSM 상태 (디버그/테스트용)</summary>
     public EnemyState State => _state;
@@ -102,6 +103,17 @@ public class EnemyController : MonoBehaviour
     {
         CancelAttack();
         _behavior = behavior;
+    }
+
+    /// <summary>
+    /// 기절 — Hit 상태를 지정 시간만큼 유지한다. 경직에 면역인 적(보스)은 무시
+    /// </summary>
+    public void Stun(float seconds)
+    {
+        if (!_aiData.staggerable || _state == EnemyState.Dead) return;
+
+        _stunUntil = Time.time + seconds;
+        ChangeState(EnemyState.Hit);
     }
 
     /// <summary>
@@ -292,7 +304,8 @@ public class EnemyController : MonoBehaviour
     private void UpdateHit()
     {
         _stateTimer += Time.deltaTime;
-        if (_stateTimer < _aiData.hitStunDuration) return;
+        // 기절 중에 다시 맞아도 남은 기절 시간은 유지된다
+        if (_stateTimer < _aiData.hitStunDuration || Time.time < _stunUntil) return;
 
         // 맞은 뒤에는 타겟이 탐지 범위 밖이어도 추격 (loseTargetRange 안이면 유지)
         ChangeState(HasTarget ? EnemyState.Chase : EnemyState.Idle);

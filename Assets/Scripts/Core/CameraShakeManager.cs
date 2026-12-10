@@ -14,17 +14,25 @@ public class CameraShakeManager : MonoBehaviour
     // 보스 페이즈 전환 쉐이크 — 일반 타격보다 크게
     [SerializeField] private float _phaseChangeForce = 0.15f;
 
+    // 콤보 성공 쉐이크 — 타격과 겹쳐 더 크게 느껴진다
+    [SerializeField] private float _comboForce = 0.12f;
+
     private void OnEnable()
     {
         EventBus.OnHitLanded += OnHitLanded;
         EventBus.OnBossPhaseChanged += OnBossPhaseChanged;
+        EventBus.OnComboTriggered += OnComboTriggered;
     }
 
     private void OnDisable()
     {
         EventBus.OnHitLanded -= OnHitLanded;
         EventBus.OnBossPhaseChanged -= OnBossPhaseChanged;
+        EventBus.OnComboTriggered -= OnComboTriggered;
     }
+
+    private void OnComboTriggered(ComboType type)
+        => _impulseSource.GenerateImpulse(_comboForce);
 
     private void OnBossPhaseChanged(int phase)
         => _impulseSource.GenerateImpulse(_phaseChangeForce);
