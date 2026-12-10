@@ -1,0 +1,49 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4a0c6c14b62d8a64eb2ea8d2abf05c06, type: 3}
+  m_Name: Combat_Sfx
+  m_EditorClassIdentifier: Assembly-CSharp::CombatSfxData
+  hit:
+    clips:
+    - {fileID: 8300000, guid: e8abc2e64e890aa4eb2bf82264650e64, type: 3}
+    - {fileID: 8300000, guid: fb1e8fee0de388749af09288e8387dcb, type: 3}
+    - {fileID: 8300000, guid: cfb8ee1ce0db4794b994068de6b9d333, type: 3}
+    - {fileID: 8300000, guid: 92ca968d582d516459002c8d2bd8b987, type: 3}
+    - {fileID: 8300000, guid: 9173d3b0c451b15479ba9ed8c1df193e, type: 3}
+    volume: 0.8
+    pitchJitter: 0.1
+    minInterval: 0.05
+  playerHurt:
+    clips:
+    - {fileID: 8300000, guid: 73d7ba598524e214b80938aa9f61ef1a, type: 3}
+    - {fileID: 8300000, guid: 57af375d4d0d98a4fad5067b96fa4281, type: 3}
+    - {fileID: 8300000, guid: 3edca0943f791c2459167a859aa520dc, type: 3}
+    volume: 0.9
+    pitchJitter: 0.05
+    minInterval: 0.2
+  areaImpact:
+    clips:
+    - {fileID: 8300000, guid: 5e42371b3ad517c47a09871ca66eeda8, type: 3}
+    - {fileID: 8300000, guid: 8d79eddfe96727f41be7964314677db8, type: 3}
+    - {fileID: 8300000, guid: c651b4fd1c22d3345a9c3c7ad15a22d3, type: 3}
+    volume: 1
+    pitchJitter: 0.05
+    minInterval: 0.1
+  enemyDeath:
+    clips:
+    - {fileID: 8300000, guid: 1f08fe6468e7a994496121f4413d36eb, type: 3}
+    - {fileID: 8300000, guid: f67b62196aa8ba9499948adb55cf92e8, type: 3}
+    - {fileID: 8300000, guid: 250e4fe20e9606f4489b1cec8d169381, type: 3}
+    volume: 0.7
+    pitchJitter: 0.08
+    minInterval: 0.1
+  voices: 8
