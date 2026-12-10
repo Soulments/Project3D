@@ -15,4 +15,10 @@ public class RunResult
 
     /// <summary>이번 세션의 누적 사망 횟수 — 한 판은 사망 즉시 끝나므로 판 단위로는 0 또는 1</summary>
     public int TotalDeaths;
+
+    /// <summary>이 판까지 반영한 최고 클리어 시간(초). 0이면 아직 클리어한 적 없음</summary>
+    public float BestSeconds;
+
+    /// <summary>이번 판이 최고 기록을 새로 세웠는가</summary>
+    public bool IsNewBest;
 }

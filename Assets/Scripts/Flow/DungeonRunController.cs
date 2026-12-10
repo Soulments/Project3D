@@ -69,13 +69,20 @@ public class DungeonRunController : MonoBehaviour
         if (!ServiceLocator.TryGet(out GameSession session)) return;
         if (!_cleared) session.TotalDeaths++;
 
-        session.LastResult = new RunResult
+        var result = new RunResult
         {
             IsCleared = _cleared,
             ElapsedSeconds = _endTime - _startTime,
             KillCount = _killCount,
             TotalDeaths = session.TotalDeaths,
         };
+
+        if (ServiceLocator.TryGet(out SaveSystem save))
+        {
+            result.IsNewBest = _cleared && save.TryRecordClear(result.ElapsedSeconds);
+            result.BestSeconds = save.Data.bestClearSeconds;
+        }
+        session.LastResult = result;
 
         // 사망/보스 처치 연출(애니메이션)을 보여준 뒤 결과 씬으로 넘어간다
         await UniTask.Delay(TimeSpan.FromSeconds(_endDelaySeconds), ignoreTimeScale: true, cancellationToken: token);
