@@ -17,8 +17,11 @@ public class SkillHandler : MonoBehaviour
     [SerializeField] private LayerMask _targetLayers;
 
     private PlayerHealth _health;
+    private PlayerController _controller;
     private PlayerInputActions _input;
     private ISkillCommand _basicAttack;
+    private static readonly int AttackHash = Animator.StringToHash("Attack");
+
     private SkillCommand[] _skills;
 
     // 타격 전인 스킬 — 이 동안은 다른 공격 입력을 받지 않는다
@@ -34,6 +37,7 @@ public class SkillHandler : MonoBehaviour
     IEnumerator Start()
     {
         _health = GetComponent<PlayerHealth>();
+        _controller = GetComponent<PlayerController>();
         // transform을 ownerTransform으로 전달
         _basicAttack = new BasicAttackCommand(_animator, _statData, transform, _hitBox);
         _skills = new SkillCommand[_skillData.Length];
@@ -78,6 +82,15 @@ public class SkillHandler : MonoBehaviour
         _sequencer.OnSkillImpact(skill.SkillIndex);
     }
 
+    /// <summary>
+    /// 피격으로 기본공격 모션이 끊길 때 호출 — 종료 이벤트가 오지 않으므로 HitBox를 직접 끈다
+    /// </summary>
+    public void CancelBasicAttack()
+    {
+        _hitBox.gameObject.SetActive(false);
+        _animator.ResetTrigger(AttackHash);
+    }
+
     private void TryExecuteSkill(int slot)
     {
         if (_skills == null || slot >= _skills.Length) return;
@@ -90,11 +103,12 @@ public class SkillHandler : MonoBehaviour
     }
 
     /// <summary>
-    /// 생존 / 시전 중 / CanExecute 확인 후 커맨드 실행
+    /// 생존 / 경직 / 시전 중 / CanExecute 확인 후 커맨드 실행
     /// </summary>
     private bool TryExecute(ISkillCommand command)
     {
         if (_health != null && !_health.IsAlive) return false; // 사망 후 공격 불가
+        if (_controller != null && _controller.IsStaggered) return false;
         if (IsCasting || !command.CanExecute()) return false;
         command.Execute();
         return true;

@@ -3833,6 +3833,7 @@ MonoBehaviour:
   _statData: {fileID: 11400000, guid: dbe11a7c0206a2c41a5e0ad8f98faa1a, type: 2}
   _animator: {fileID: 817751318}
   _jumpForce: 5
+  _hitData: {fileID: 11400000, guid: f98669eff75755c468e47bed09681052, type: 2}
 --- !u!4 &1110399666
 Transform:
   m_ObjectHideFlags: 0
