@@ -151,7 +151,7 @@ if (ServiceLocator.TryGet(out RankingService ranking))
   실기기에서 `localhost`는 기기 자신을 가리키므로 PC의 IP를 써야 한다.
 - 기본 정책: 시도당 타임아웃 5초, 총 3회 시도, 백오프 0.5초 → 1초(상한 4초, ±20% 편차).
   최악의 경우 대기는 약 16.5초(3×5 + 0.5 + 1)이므로 **UI는 이 호출을 기다리지 않고 진행**하도록 쓴다.
-- 결과 씬의 `RankingPanelUI`가 이 서비스를 호출한다. 상위 5개를 조회하고, 클리어한 판은 이름(영문·숫자 16자)을 입력해 등록한다.
+- 결과 씬의 랭킹 패널(`RankingPanelUI` + `RankingPanelPresenter`)이 이 서비스를 호출한다. 상위 5개를 조회하고, 클리어한 판은 이름(영문·숫자 16자)을 입력해 등록한다.
   등록에 실패하면 이름을 잠근 채 다시 보낼 수 있어 같은 요청 ID가 유지된다(서버가 거절한 경우만 이름 수정 가능).
 
 ### 실패 분류
@@ -248,6 +248,7 @@ if (ServiceLocator.TryGet(out RankingService ranking))
 ## 검증 상태
 
 - Windows 11, .NET SDK 10 + .NET 8 런타임: 서버 API 테스트 13개(15회 연속), 클라이언트 코어 테스트 28개 통과.
+- 랭킹 패널 Presenter 테스트 8개를 더해 36개 통과 (Windows, 2026-12-11).
 - Linux, .NET SDK 8.0.134: 같은 테스트 통과 (413 응답의 `Connection: close` 추가 전).
 - Unity 6000.3.13f1 Editor Play 모드: 로컬 서버로 등록·조회·거절(422)·오프라인·복구를 확인했다 (`docs/measurements.md` 11).
   `Allow downloads over HTTP`가 꺼진 상태에서도 에디터의 `http://localhost` 요청은 동작했다.
