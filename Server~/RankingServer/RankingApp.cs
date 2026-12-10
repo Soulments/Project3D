@@ -52,10 +52,10 @@ public static class RankingApp
                 return Error(StatusCodes.Status415UnsupportedMediaType, "unsupported_media_type", "Content-Type은 application/json이어야 합니다.");
 
             if (context.Request.ContentLength is long declared && declared > opt.MaxBodyBytes)
-                return TooLarge(opt);
+                return TooLarge(context, opt);
 
             byte[]? body = await ReadBodyAsync(context.Request.Body, opt.MaxBodyBytes, context.RequestAborted);
-            if (body is null) return TooLarge(opt);
+            if (body is null) return TooLarge(context, opt);
 
             SubmitRunRequest? request;
             try
@@ -108,8 +108,15 @@ public static class RankingApp
         return buffer.ToArray();
     }
 
-    private static IResult TooLarge(RankingOptions opt)
-        => Error(StatusCodes.Status413PayloadTooLarge, "payload_too_large", $"본문은 {opt.MaxBodyBytes}바이트 이하여야 합니다.");
+    /// <summary>
+    /// 본문을 끝까지 읽지 않고 거절하므로 연결을 닫는다고 알린다.
+    /// 알리지 않으면 클라이언트가 곧 끊길 연결을 재사용해 다음 요청이 실패할 수 있다
+    /// </summary>
+    private static IResult TooLarge(HttpContext context, RankingOptions opt)
+    {
+        context.Response.Headers.Connection = "close";
+        return Error(StatusCodes.Status413PayloadTooLarge, "payload_too_large", $"본문은 {opt.MaxBodyBytes}바이트 이하여야 합니다.");
+    }
 
     private static IResult Error(int status, string code, string message, IReadOnlyDictionary<string, string>? fields = null)
         => Results.Json(new ErrorResponse(code, message, fields), statusCode: status);
