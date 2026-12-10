@@ -1,65 +1,35 @@
-﻿using Cysharp.Threading.Tasks;
-using System.Threading;
-using UnityEngine;
+﻿using UnityEngine;
 
 /// <summary>
-/// 스킬 콤보 시퀀스 관리 — 원신형 시너지
-/// 콤보 윈도우 내에서 스킬 A → B 순서 입력 시 콤보 이벤트 발행
+/// 스킬 콤보 판정 — 앞 스킬이 타격한 뒤 콤보 윈도우 안에 이어지는 스킬을 쓰면 콤보
+/// 어떤 스킬이 어떤 스킬 뒤에 이어지는지는 SkillData.comboFromSkill이 정한다
+/// 기본공격은 콤보를 끊지 않는다
 /// </summary>
 public class SkillSequencer : MonoBehaviour
 {
-    [SerializeField] private float _comboWindowSeconds = 1.5f;
+    [SerializeField] private float _comboWindowSeconds = 2f;
 
-    private int _lastSkillIndex = -1;
-    private bool _inComboWindow;
-    private CancellationTokenSource _comboCts;
+    private int _lastSkillIndex;
+    private float _lastImpactTime = float.NegativeInfinity;
 
-    /// <summary>
-    /// 스킬 실행 시 호출 — 콤보 판정 및 윈도우 리셋
-    /// </summary>
-    /// <param name="index">0=기본공격, 1=Skill1, 2=Skill2, 3=Skill3</param>
-    public void OnSkillExecuted(int index)
+    /// <summary>스킬이 타격한 순간 호출 — 콤보 윈도우를 새로 연다</summary>
+    public void OnSkillImpact(int skillIndex)
     {
-        if (_inComboWindow && _lastSkillIndex != -1)
-            TryTriggerCombo(_lastSkillIndex, index);
-
-        _lastSkillIndex = index;
-        ResetComboWindowAsync().Forget();
+        _lastSkillIndex = skillIndex;
+        _lastImpactTime = Time.time;
     }
 
     /// <summary>
-    /// UniTask 기반 콤보 윈도우 리셋 — 이전 윈도우 취소 후 재시작
+    /// 시전하는 스킬이 콤보인지 판정하고, 콤보면 윈도우를 소비한다
+    /// 콤보 연출 이벤트는 타격 순간에 SkillCommand가 발행한다
     /// </summary>
-    private async UniTaskVoid ResetComboWindowAsync()
+    /// <param name="comboFromSkill">이 스킬이 이어받는 스킬 번호 (0이면 콤보 없음)</param>
+    public bool TryConsumeCombo(int comboFromSkill)
     {
-        _comboCts?.Cancel();
-        _comboCts?.Dispose();
-        _comboCts = new CancellationTokenSource();
+        if (comboFromSkill == 0 || _lastSkillIndex != comboFromSkill) return false;
+        if (Time.time - _lastImpactTime > _comboWindowSeconds) return false;
 
-        _inComboWindow = true;
-        await UniTask.Delay(
-            (int)(_comboWindowSeconds * 1000),
-            cancellationToken: _comboCts.Token
-        );
-
-        _inComboWindow = false;
-        _lastSkillIndex = -1;
-    }
-
-    /// <summary>
-    /// 이전 스킬과 현재 스킬 조합으로 콤보 이벤트 발행
-    /// </summary>
-    private void TryTriggerCombo(int prev, int curr)
-    {
-        if (prev == 1 && curr == 2)
-            EventBus.ComboTriggered(ComboType.Skill1To2);
-        else if (prev == 2 && curr == 3)
-            EventBus.ComboTriggered(ComboType.Skill2To3);
-    }
-
-    private void OnDestroy()
-    {
-        _comboCts?.Cancel();
-        _comboCts?.Dispose();
+        _lastSkillIndex = 0;
+        return true;
     }
 }

@@ -1,7 +1,5 @@
 ﻿using System.Collections;
-using Unity.VisualScripting;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 /// <summary>
 /// 스킬 실행 관리 컴포넌트 — Command Pattern
@@ -14,12 +12,21 @@ public class SkillHandler : MonoBehaviour
     [SerializeField] private SkillSequencer _sequencer;
     [SerializeField] private HitBox _hitBox;
 
+    [Header("스킬 1~3")]
+    [SerializeField] private SkillData[] _skillData;
+    [SerializeField] private LayerMask _targetLayers;
+
     private PlayerHealth _health;
     private PlayerInputActions _input;
     private ISkillCommand _basicAttack;
-    private ISkillCommand _skill1;
-    private ISkillCommand _skill2;
-    private ISkillCommand _skill3;
+    private SkillCommand[] _skills;
+
+    // 타격 전인 스킬 — 이 동안은 다른 공격 입력을 받지 않는다
+    private SkillCommand _casting;
+    private float _castDeadline;
+
+    /// <summary>스킬 모션이 타격 전인가 — 점프 등 모션을 끊는 입력을 막는 데 쓴다</summary>
+    public bool IsCasting => _casting != null && Time.time < _castDeadline;
 
     /// <summary>
     /// 스킬 커맨드 인스턴스 생성 및 입력 구독
@@ -29,38 +36,67 @@ public class SkillHandler : MonoBehaviour
         _health = GetComponent<PlayerHealth>();
         // transform을 ownerTransform으로 전달
         _basicAttack = new BasicAttackCommand(_animator, _statData, transform, _hitBox);
-        _skill1 = new Skill1Command(_animator, _statData, 1);
-        _skill2 = new Skill2Command(_animator, _statData, 2);
-        _skill3 = new Skill3Command(_animator, _statData, 3);
+        _skills = new SkillCommand[_skillData.Length];
+        for (int i = 0; i < _skillData.Length; i++)
+        {
+            _skills[i] = new SkillCommand(_skillData[i], i + 1, _animator, _statData,
+                transform, _hitBox, _sequencer, _targetLayers);
+        }
 
         _input = new PlayerInputActions();
         _input.Player.Disable();
         yield return null;
         _input.Player.Enable();
 
-        _input.Player.Attack.performed += ctx => TryExecute(_basicAttack, 0);
-        _input.Player.Skill1.performed += ctx => TryExecute(_skill1, 1);
-        _input.Player.Skill2.performed += ctx => TryExecute(_skill2, 2);
-        _input.Player.Skill3.performed += ctx => TryExecute(_skill3, 3);
+        _input.Player.Attack.performed += ctx => TryExecute(_basicAttack);
+        _input.Player.Skill1.performed += ctx => TryExecuteSkill(0);
+        _input.Player.Skill2.performed += ctx => TryExecuteSkill(1);
+        _input.Player.Skill3.performed += ctx => TryExecuteSkill(2);
     }
 
     void OnDisable()
     {
         _input?.Player.Disable();
         _basicAttack?.Dispose();
-        _skill1?.Dispose();
-        _skill2?.Dispose();
-        _skill3?.Dispose();
+        if (_skills == null) return;
+        foreach (SkillCommand skill in _skills)
+            skill.Dispose();
     }
 
     /// <summary>
-    /// CanExecute 확인 후 스킬 실행 및 시퀀서에 알림
+    /// 애니메이션 이벤트의 타격 순간 — 범위 판정, 콤보 윈도우 시작, 입력 잠금 해제
     /// </summary>
-    private void TryExecute(ISkillCommand command, int index)
+    public void OnSkillImpact()
     {
-        if (_health != null && !_health.IsAlive) return; // 사망 후 공격 불가
-        if (!command.CanExecute()) return;
+        if (_casting == null) return;
+
+        SkillCommand skill = _casting;
+        _casting = null;
+        if (_health != null && !_health.IsAlive) return;
+
+        skill.Impact();
+        _sequencer.OnSkillImpact(skill.SkillIndex);
+    }
+
+    private void TryExecuteSkill(int slot)
+    {
+        if (_skills == null || slot >= _skills.Length) return;
+
+        SkillCommand skill = _skills[slot];
+        if (!TryExecute(skill)) return;
+
+        _casting = skill;
+        _castDeadline = Time.time + skill.CastTimeout;
+    }
+
+    /// <summary>
+    /// 생존 / 시전 중 / CanExecute 확인 후 커맨드 실행
+    /// </summary>
+    private bool TryExecute(ISkillCommand command)
+    {
+        if (_health != null && !_health.IsAlive) return false; // 사망 후 공격 불가
+        if (IsCasting || !command.CanExecute()) return false;
         command.Execute();
-        _sequencer.OnSkillExecuted(index);
+        return true;
     }
 }

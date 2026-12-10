@@ -76,4 +76,10 @@ public static class EventBus
     /// </summary>
     public static void ComboTriggered(ComboType type)
         => OnComboTriggered?.Invoke(type);
+
+    /// <summary>범위 스킬 타격 (중심, 반경) — 범위 표시 연출용</summary>
+    public static event Action<Vector3, float> OnSkillAreaImpact;
+
+    public static void SkillAreaImpact(Vector3 center, float radius)
+        => OnSkillAreaImpact?.Invoke(center, radius);
 }
