@@ -11,8 +11,6 @@ using UnityEngine.UI;
 /// </summary>
 public class RankingPanelUI : MonoBehaviour
 {
-    private const string PlayerNameKey = "Ranking.PlayerName";
-
     [SerializeField] private TMP_Text _titleText;
     [SerializeField] private TMP_Text _listText;
     [SerializeField] private TMP_Text _statusText;
@@ -44,7 +42,7 @@ public class RankingPanelUI : MonoBehaviour
         _titleText.text = $"TOP {_topCount}";
         _statusText.text = _result != null && !_result.IsCleared ? "CLEAR THE DUNGEON TO RANK" : "";
         _submitRow.SetActive(_result != null && _result.IsCleared);
-        _nameInput.text = PlayerPrefs.GetString(PlayerNameKey, "Player");
+        _nameInput.text = ServiceLocator.TryGet(out SaveSystem save) ? save.Data.playerName : "Player";
 
         LoadTopAsync(destroyCancellationToken).Forget();
     }
@@ -88,7 +86,11 @@ public class RankingPanelUI : MonoBehaviour
             return;
         }
 
-        PlayerPrefs.SetString(PlayerNameKey, playerName);
+        if (ServiceLocator.TryGet(out SaveSystem save))
+        {
+            save.SetPlayerName(playerName);
+            save.SaveIfDirty();
+        }
         _submitRow.SetActive(false);
         _statusText.text = response.Value.Rank.HasValue
             ? $"YOUR RANK  #{response.Value.Rank.Value} / {response.Value.TotalRanked}"

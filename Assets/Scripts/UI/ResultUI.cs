@@ -12,6 +12,7 @@ public class ResultUI : MonoBehaviour
     [SerializeField] private TMP_Text _timeText;
     [SerializeField] private TMP_Text _killText;
     [SerializeField] private TMP_Text _deathText;
+    [SerializeField] private TMP_Text _bestText;
     [SerializeField] private Button _retryButton;
     [SerializeField] private Button _titleButton;
 
@@ -51,12 +52,16 @@ public class ResultUI : MonoBehaviour
             _timeText.text = "TIME  --:--.-";
             _killText.text = "ENEMIES DEFEATED  -";
             _deathText.text = "DEATHS  -";
+            _bestText.text = "";
             return;
         }
 
         _headlineText.text = result.IsCleared ? "VICTORY" : "DEFEAT";
         _headlineText.color = result.IsCleared ? _clearColor : _failColor;
         _timeText.text = $"TIME  {FormatTime(result.ElapsedSeconds)}";
+        _bestText.text = result.IsNewBest ? "NEW BEST"
+            : result.BestSeconds > 0f ? $"BEST  {FormatTime(result.BestSeconds)}"
+            : "";
         _killText.text = $"ENEMIES DEFEATED  {result.KillCount}";
         _deathText.text = $"DEATHS  {result.TotalDeaths}";
     }

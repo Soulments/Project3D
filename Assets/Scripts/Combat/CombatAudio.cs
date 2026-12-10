@@ -71,7 +71,7 @@ public class CombatAudio : MonoBehaviour
         _nextSource = (_nextSource + 1) % _sources.Length;
 
         source.clip = clip;
-        source.volume = cue.volume;
+        source.volume = cue.volume * (AudioManager.Instance != null ? AudioManager.Instance.SfxVolume : 1f);
         source.pitch = 1f + Random.Range(-cue.pitchJitter, cue.pitchJitter);
         source.Play();
         PlayedCount++;

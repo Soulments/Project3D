@@ -33,11 +33,9 @@ public class GameManager : Singleton<GameManager>
     /// <param name="pause">true: 백그라운드 진입 / false: 포그라운드 복귀</param>
     private void OnApplicationPause(bool pause)
     {
-        if (pause)
-        {
-            // 백그라운드 진입 시 자동 세이브 (Phase 4 SaveSystem 구현 후 연결)
-            Debug.Log("App paused - 자동 세이브 예정");
-        }
+        // 모바일은 백그라운드에서 그대로 종료될 수 있으므로 여기서 저장해 둔다
+        if (pause && ServiceLocator.TryGet(out SaveSystem save))
+            save.SaveIfDirty();
     }
 
     /// <summary>
@@ -46,15 +44,8 @@ public class GameManager : Singleton<GameManager>
     /// <param name="focus">true: 포커스 복귀 / false: 포커스 소실</param>
     private void OnApplicationFocus(bool focus)
     {
-        if (focus)
-        {
-            // 포커스 복귀 시 BGM 재개 (AudioManager 구현 후 연결)
-            Debug.Log("App focused - BGM 재개 예정");
-        }
-        else
-        {
-            // 포커스 소실 시 BGM 일시정지
-            Debug.Log("App unfocused - BGM 일시정지 예정");
-        }
+        // 포커스를 잃으면 BGM을 멈추고, 돌아오면 이어서 재생한다
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.SetBgmPaused(!focus);
     }
 }
