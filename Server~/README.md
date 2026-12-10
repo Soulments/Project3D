@@ -32,7 +32,7 @@ Assets/Scripts/Ranking/
 
 ## 실행
 
-.NET SDK 8이 필요하다 (Ubuntu: `apt install dotnet-sdk-8.0`).
+.NET SDK 8 이상과 .NET 8 런타임이 필요하다 (Ubuntu: `apt install dotnet-sdk-8.0`).
 
 ```bash
 dotnet run --project Server~/RankingServer
@@ -151,7 +151,8 @@ if (ServiceLocator.TryGet(out RankingService ranking))
   실기기에서 `localhost`는 기기 자신을 가리키므로 PC의 IP를 써야 한다.
 - 기본 정책: 시도당 타임아웃 5초, 총 3회 시도, 백오프 0.5초 → 1초(상한 4초, ±20% 편차).
   최악의 경우 대기는 약 16.5초(3×5 + 0.5 + 1)이므로 **UI는 이 호출을 기다리지 않고 진행**하도록 쓴다.
-- 결과 씬에서 이 서비스를 호출하는 연결부는 아직 없다. (아래 "이번 작업 범위")
+- 결과 씬의 `RankingPanelUI`가 이 서비스를 호출한다. 상위 5개를 조회하고, 클리어한 판은 이름(영문·숫자 16자)을 입력해 등록한다.
+  등록에 실패하면 이름을 잠근 채 다시 보낼 수 있어 같은 요청 ID가 유지된다(서버가 거절한 경우만 이름 수정 가능).
 
 ### 실패 분류
 
@@ -244,19 +245,11 @@ if (ServiceLocator.TryGet(out RankingService ranking))
 - **`Retry-After` 헤더를 읽지 않는다.** 429·503의 재시도 간격은 서버 지시가 아니라 클라이언트 백오프를 따른다.
 - 서버 시각(`submittedAt`)은 서버 기준 UTC이며 클라이언트 시각을 쓰지 않는다. 시계 보정은 하지 않는다.
 
-## 이번 작업 범위와 검증 상태
+## 검증 상태
 
-**하지 않은 것:** 결과 씬에서 `RankingService`를 호출하는 연결부(UI, 이름 입력, 순위 표시), 씬·프리팹·`ProjectSettings` 수정, 선택 항목이던 버전 체크/점검 상태 API.
+- Windows 11, .NET SDK 10 + .NET 8 런타임: 서버 API 테스트 13개(15회 연속), 클라이언트 코어 테스트 28개 통과.
+- Linux, .NET SDK 8.0.134: 같은 테스트 통과 (413 응답의 `Connection: close` 추가 전).
+- Unity 6000.3.13f1 Editor Play 모드: 로컬 서버로 등록·조회·거절(422)·오프라인·복구를 확인했다 (`docs/measurements.md` 11).
+  `Allow downloads over HTTP`가 꺼진 상태에서도 에디터의 `http://localhost` 요청은 동작했다.
 
-**검증한 것 (이 환경: Linux, .NET SDK 8.0.134):**
-
-- 서버 API 테스트 13개, 클라이언트 코어 테스트 28개(실제 서버 통합 6개 포함) 통과. 서버·코어·테스트 4개 프로젝트가 경고 0으로 빌드된다.
-- 코어 소스가 .NET Standard 2.1 + C# 9 로 컴파일된다. (C# 10 문법과 .NET 6+ 전용 API를 일부러 넣으면 빌드가 실패하는 것도 확인했다.)
-
-**검증하지 못한 것:**
-
-- `Assets/Scripts/Ranking/Unity/` 의 세 파일은 Unity 없이는 컴파일할 수 없다. NuGet판 UniTask와 직접 만든 UnityEngine 스텁으로 문법·타입만 점검했고,
-  실제 UniTask·UnityEngine API 시그니처와의 일치, `UniTask.Delay(ignoreTimeScale)` 오버로드, `WithCancellation` 의 요청 중단 동작은 **확인하지 못했다.**
-- `UnityWebRequest` 어댑터의 Play 모드 동작 (실제 요청, 4xx/5xx 처리, 취소 시 중단).
-- WebGL·Android 빌드에서의 동작. 특히 Unity의 HTTP 평문 허용 설정(`Player Settings > Other Settings > Allow downloads over HTTP`)이 필요한지는 확인하지 못했다.
-- Unity 6에서의 컴파일 오류 여부 전체.
+**검증하지 못한 것:** WebGL·Android 빌드에서의 동작, 다른 기기에서 PC의 IP로 접속하는 경우(평문 HTTP 허용 설정이 필요할 수 있다), 선택 항목이던 버전 체크/점검 상태 API는 만들지 않았다.

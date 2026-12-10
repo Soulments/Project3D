@@ -229,7 +229,16 @@ Assets/Scripts/
 | 달리기/걷기 | Ctrl | - | - |
 
 벤치마크(`EnemyDetectionBenchmark`, `PoolBenchmark`)는 에디터/개발 빌드 전용이며 Play 모드에서 컴포넌트를 붙여 실행한다. 사용법은 각 파일 상단 주석과 `docs/measurements.md`를 본다.
-`CLAUDE.md`에는 Unity CLI로 에디터를 제어하는 방법과 코드 규칙이 정리되어 있다.
+
+### 랭킹 (로컬 서버)
+
+결과 화면은 클리어 기록을 REST 서버에 등록하고 상위 5개를 보여준다. 서버를 띄우지 않으면 `RANKING OFFLINE`으로 표시되고 게임 진행에는 영향이 없다.
+
+```powershell
+dotnet run --project Server~/RankingServer
+```
+
+API, 재시도·중복 방지 설계, 한계는 [`Server~/README.md`](Server~/README.md)에 있다.
 
 ---
 
@@ -293,5 +302,6 @@ void OnDisable()
 ## 🚧 한계와 남은 일
 
 - UI 문구는 영문이다(TMP 기본 폰트에 한글 글리프가 없음). AudioManager/SaveSystem은 아직 없다.
+- 랭킹 서버는 로컬 실행 전용이라 배포 빌드에서는 오프라인으로 표시된다. 서버 권위가 없어 클리어 시간은 클라이언트가 보낸 값이다.
 - 측정은 모두 Editor 기준이고 실기기 수치가 없다. 던전은 방 하나(바닥 + 벽 4개)로 단순하다.
 - 후순위: 패링(선딜 구간에 판정을 붙이도록 설계해 둠), Addressables 측정, 렌더링·최적화 스트레스 씬(LOD / GPU Instancing / Job System은 별도 레포에서).
