@@ -105,6 +105,7 @@ Assets/Scripts/
 | 패턴 | 적용 위치 | 이유 |
 |---|---|---|
 | Singleton | `GameManager`, `AudioManager` (2개) | 전역 접근이 꼭 필요한 최소 시스템만 제한 적용 |
+| MVP | `RankingPanelUI`(View) · `RankingPanelPresenter` | 조회·등록·실패 상태가 얽힌 화면 한 곳에만 적용, Presenter는 콘솔 테스트 |
 | Service Locator | `SceneLoader`, `GameSession`, `SaveSystem`, `PlayerHealth`, 이펙트/투사체 풀 | Singleton 남용 방지, 씬 소속 서비스는 `OnDestroy`에서 해제 |
 | Observer (EventBus) | HP 변경, 사망, 히트, 보스 페이즈/처치, 쿨타임 | 컴포넌트 간 직접 참조 제거 |
 | Command | 기본공격, 스킬 1~3 | 스킬 추가 시 기존 코드 수정 최소화 |

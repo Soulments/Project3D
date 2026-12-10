@@ -10,7 +10,7 @@ namespace RankingClientTests;
 /// 마지막에 실제 서버와 붙여 전송 형식과 재시도 중복 방지를 검증한다
 /// 실행: dotnet run --project RankingClient.Tests
 /// </summary>
-public static class TestMain
+public static partial class TestMain
 {
     private static int _passed;
     private static readonly List<string> Failures = new();
@@ -47,6 +47,8 @@ public static class TestMain
         await Run("invalid local input is rejected without touching the network", LocalValidation);
         await Run("GetTopAsync builds the url and parses entries", GetTop);
         await Run("float elapsed time is serialized without precision noise", FloatFormatting);
+
+        await RunPresenterTests();
 
         // 실제 서버와 통합
         await Run("[integration] submit and read back through the real server", IntegrationRoundTrip);
