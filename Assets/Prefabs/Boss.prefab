@@ -104,6 +104,7 @@ GameObject:
   - component: {fileID: 1349552720259690808}
   - component: {fileID: 1609274907699695945}
   - component: {fileID: 6126886548666207539}
+  - component: {fileID: 5411191393576624603}
   m_Layer: 7
   m_Name: Boss
   m_TagString: Untagged
@@ -220,6 +221,19 @@ MonoBehaviour:
   _animator: {fileID: 1678342460687533747}
   _telegraph: {fileID: 1609274907699695945}
   _bossData: {fileID: 11400000, guid: 7e8bbd1748b2bc94093812881e7a5506, type: 2}
+--- !u!114 &5411191393576624603
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6887360314216836659}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1f96b7d31f0080a40ab383d1dfe2a3a5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CharacterEffects
+  _data: {fileID: 11400000, guid: 796c30cb9aa0a344bb22374b21619845, type: 2}
 --- !u!1001 &3621858252472756789
 PrefabInstance:
   m_ObjectHideFlags: 0

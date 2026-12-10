@@ -208,6 +208,7 @@ Assets/Scripts/
   (카메라 회전만 `Look` 액션에 `<Gamepad>/rightStick`을 추가).
 - **UniTask:** 쿨타임, 공격 시퀀스(선딜 → 타격 → 후딜), 보스 패턴 체이닝, 결과 전환 딜레이. 모두 취소 토큰으로 사망/파괴 시 중단된다.
 - **히트스탑 + 카메라 쉐이크:** `Time.timeScale` 순간 정지, Cinemachine Impulse. 보스 페이즈 전환은 더 길고 크게(이벤트로만 연결, 매니저는 보스를 모른다).
+- **Shader Graph:** 적 사망 디졸브(노이즈 알파 클립 + 경계 발광)와 피격 플래시. 렌더러의 `MaterialPropertyBlock`은 `CharacterEffects` 한 곳에서만 다뤄 선딜 틴트와 겹치지 않고, 효과가 끝나면 제거한다.
 - **NavMesh AI:** `NavMeshAgent` 순찰·추격, 탐지·추격 포기 거리 히스테리시스, 공격 선딜 경고(모델 틴트 + 범위 공격 시 바닥 범위 원).
 - **모바일 대응:** Canvas Scale With Screen Size(1920×1080), `SafeAreaFitter`, 가로 전용 고정, IL2CPP + .NET Standard 2.1 + ASTC.
 
