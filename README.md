@@ -90,7 +90,7 @@ flowchart TB
 
 ```
 Assets/Scripts/
-├── Core/     GameManager(Singleton 1개), EventBus, ServiceLocator, ObjectPool, HitStop/CameraShake
+├── Core/     GameManager·AudioManager(Singleton 2개), SaveSystem, EventBus, ServiceLocator, ObjectPool, HitStop/CameraShake
 ├── Player/   PlayerController(FSM), PlayerHealth, AnimatorMoveRelay(Root Motion)
 ├── Combat/   Command 패턴 스킬, SkillHandler, HitBox, HitEffectPool
 ├── Enemy/    EnemyController(FSM), Behaviors/(Strategy SO), Boss/, ProjectilePool, EnemyTelegraph
@@ -104,8 +104,8 @@ Assets/Scripts/
 
 | 패턴 | 적용 위치 | 이유 |
 |---|---|---|
-| Singleton | `GameManager` (1개) | 전역 접근이 꼭 필요한 최소 시스템만 제한 적용 |
-| Service Locator | `SceneLoader`, `GameSession`, `PlayerHealth`, 이펙트/투사체 풀 | Singleton 남용 방지, 씬 소속 서비스는 `OnDestroy`에서 해제 |
+| Singleton | `GameManager`, `AudioManager` (2개) | 전역 접근이 꼭 필요한 최소 시스템만 제한 적용 |
+| Service Locator | `SceneLoader`, `GameSession`, `SaveSystem`, `PlayerHealth`, 이펙트/투사체 풀 | Singleton 남용 방지, 씬 소속 서비스는 `OnDestroy`에서 해제 |
 | Observer (EventBus) | HP 변경, 사망, 히트, 보스 페이즈/처치, 쿨타임 | 컴포넌트 간 직접 참조 제거 |
 | Command | 기본공격, 스킬 1~3 | 스킬 추가 시 기존 코드 수정 최소화 |
 | State (FSM) | 플레이어, 적 AI, 보스 | 상태별 행동을 분리, 보스는 적 FSM을 상속해 재사용 |
@@ -210,6 +210,7 @@ Assets/Scripts/
 - **히트스탑 + 카메라 쉐이크:** `Time.timeScale` 순간 정지, Cinemachine Impulse. 보스 페이즈 전환은 더 길고 크게(이벤트로만 연결, 매니저는 보스를 모른다).
 - **Shader Graph:** 적 사망 디졸브(노이즈 알파 클립 + 경계 발광)와 피격 플래시. 렌더러의 `MaterialPropertyBlock`은 `CharacterEffects` 한 곳에서만 다뤄 선딜 틴트와 겹치지 않고, 효과가 끝나면 제거한다.
 - **효과음:** `CombatAudio`가 `EventBus`만 구독해 타격·피격·범위 타격·사망음을 낸다. `AudioSource`는 8개를 돌려 쓰고, 같은 소리는 짧은 간격 안에 겹치지 않는다. 음원은 [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds) (CC0).
+- **저장:** `SaveSystem`이 최고 클리어 기록·음량·랭킹 이름을 JSON(`persistentDataPath/save.json`)으로 남긴다. 백그라운드 진입과 종료 때 저장하고, 파일이 깨졌으면 기본값으로 시작한다.
 - **NavMesh AI:** `NavMeshAgent` 순찰·추격, 탐지·추격 포기 거리 히스테리시스, 공격 선딜 경고(모델 틴트 + 범위 공격 시 바닥 범위 원).
 - **모바일 대응:** Canvas Scale With Screen Size(1920×1080), `SafeAreaFitter`, 가로 전용 고정, IL2CPP + .NET Standard 2.1 + ASTC.
 
@@ -303,7 +304,7 @@ void OnDisable()
 
 ## 🚧 한계와 남은 일
 
-- UI 문구는 영문이다(TMP 기본 폰트에 한글 글리프가 없음). BGM과 SaveSystem은 없다.
+- UI 문구는 영문이다(TMP 기본 폰트에 한글 글리프가 없음). BGM 음원은 아직 넣지 않았다. WebGL에서 저장이 유지되는지는 확인하지 않았다.
 - 랭킹 서버는 로컬 실행 전용이라 배포 빌드에서는 오프라인으로 표시된다. 서버 권위가 없어 클리어 시간은 클라이언트가 보낸 값이다.
 - 측정은 모두 Editor 기준이고 실기기 수치가 없다. 던전은 방 하나(바닥 + 벽 4개)로 단순하다.
 - 후순위: 패링(선딜 구간에 판정을 붙이도록 설계해 둠), Addressables 측정, 렌더링·최적화 스트레스 씬(LOD / GPU Instancing / Job System은 별도 레포에서).
