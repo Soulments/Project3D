@@ -61,7 +61,8 @@ public class ResultUI : MonoBehaviour
         _deathText.text = $"DEATHS  {result.TotalDeaths}";
     }
 
-    private static string FormatTime(float seconds)
+    /// <summary>mm:ss.f 표기 — 랭킹 패널도 같은 형식을 쓴다</summary>
+    public static string FormatTime(float seconds)
     {
         int minutes = (int)(seconds / 60f);
         return $"{minutes:00}:{seconds - minutes * 60f:00.0}";
