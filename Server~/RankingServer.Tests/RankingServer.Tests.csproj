@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>RankingServer.Tests</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- 실행 파일 프로젝트를 참조하므로 서버의 Program과 충돌하지 않게 이 프로젝트의 진입점을 명시 -->
+    <StartupObject>RankingServer.Tests.TestMain</StartupObject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../RankingServer/RankingServer.csproj" />
+  </ItemGroup>
+
+</Project>

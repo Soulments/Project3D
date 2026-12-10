@@ -1,0 +1,8 @@
+# 루트 .gitignore(Unity용)가 *.csproj / *.sln 을 무시하므로 서버 프로젝트 파일만 예외 처리
+!*.csproj
+!*.sln
+bin/
+obj/
+# 로컬 실행 시 생성되는 저장 파일
+data/
+*.jsonl
