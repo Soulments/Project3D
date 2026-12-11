@@ -388,3 +388,10 @@
 
 - 같은 이름의 캐릭터 에셋이 B에서만 한 쌍 중복됐다. 메시 증가분과 맞는다.
 - B의 시간에는 비동기 생성을 기다리는 프레임이 포함된다. PC 한 대, 한 번의 실행 결과다.
+
+## 18. 디졸브 셰이더 빌드 오류 수정 (2026-12-11)
+
+- 증상: 플레이어 빌드에서 `CharacterDissolve`의 MotionVectors 패스가 `undeclared identifier 'BuildVertexDescriptionInputs'`로 컴파일 실패. 에디터 화면에서는 드러나지 않았다.
+- 원인: Shader Graph에 정점 단계 블록(Position·Normal·Tangent)이 없었다. 세 블록을 추가했다.
+- 패스별 컴파일(`ShaderData.Pass.CompileVariant`, 키워드 없음) 실패 수: D3D 2 → 0, Vulkan 1 → 0, GLES3 1 → 0.
+- Windows 개발 빌드 오류 1 → 0. Android·WebGL 빌드는 다시 만들지 않았다.
