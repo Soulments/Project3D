@@ -395,3 +395,18 @@
 - 원인: Shader Graph에 정점 단계 블록(Position·Normal·Tangent)이 없었다. 세 블록을 추가했다.
 - 패스별 컴파일(`ShaderData.Pass.CompileVariant`, 키워드 없음) 실패 수: D3D 2 → 0, Vulkan 1 → 0, GLES3 1 → 0.
 - Windows 개발 빌드 오류 1 → 0. Android·WebGL 빌드는 다시 만들지 않았다.
+
+## 19. WebGL 빌드 실행 확인 (2026-12-12)
+
+빌드를 로컬 서버로 띄워 데스크톱 앱 내장 브라우저(WebGL 2.0)에서 실행했다. WebGL 빌드를 실제로 실행한 것은 이번이 처음이다.
+
+| 증상 | 원인 | 수정 |
+|---|---|---|
+| 던전에서 하늘만 보이고 3D 물체가 안 그려짐 (`glDrawElements: Mismatch between texture format and sampler type`) | 웹에는 Mobile·PC 렌더 설정이 함께 들어간다. 추가 광원 그림자 셰이더가 선택되지만 Mobile에는 그림자 맵이 없다 | PC 설정의 추가 광원 그림자 끔 (모든 씬에 방향광만 있음) |
+| 새로고침하면 음량·기록이 초기화 | `save.json`이 IndexedDB에 남지 않음 | 프로젝트 WebGL 템플릿에서 `autoSyncPersistentDataPath` 켬 |
+| 16:10 캔버스에서 결과 화면 글자와 랭킹 패널이 겹침 | UI 기준은 16:9 | 캔버스 960×540. 웹에서 쓸모없는 QUIT 버튼도 숨김 |
+
+- 렌더 문제는 처음에 웹에서 PC 설정을 제외해 봤으나 `Render Graph Execution error`가 나서 되돌렸다.
+- 수정 후 확인: 타이틀 → 던전 → 패배 → 결과 → 타이틀, Q·R 스킬과 쿨타임 표시, 적의 추격·공격, 음량이 새로고침 뒤에도 유지, 랭킹 오프라인 안내.
+- 확인하지 못한 것: 마우스로 시점 돌리기(내장 브라우저가 마우스 잠금을 거부), 클리어 흐름, 소리, 다른 브라우저, itch.io 업로드 후 실행.
+- 빌드에서는 던전 로드 때 `Failed to create agent because there is no valid NavMesh` 경고가 찍힌다 (Windows 빌드 로그에도 있음, 에디터에는 없음). 적은 이동·공격했지만 6마리 모두를 확인하지는 않았고 원인도 조사하지 않았다.
