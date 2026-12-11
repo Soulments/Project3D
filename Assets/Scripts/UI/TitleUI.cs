@@ -15,6 +15,9 @@ public class TitleUI : MonoBehaviour
         // 던전에서 잠근 마우스 커서를 풀어 버튼을 누를 수 있게 한다
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
+
+        // 웹에서는 게임을 스스로 닫을 수 없으므로 종료 버튼을 숨긴다
+        if (Application.platform == RuntimePlatform.WebGLPlayer) _quitButton.gameObject.SetActive(false);
     }
 
     void OnEnable()
