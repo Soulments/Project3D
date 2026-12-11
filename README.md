@@ -212,6 +212,7 @@ Assets/Scripts/
 - **Shader Graph:** 적 사망 디졸브(노이즈 알파 클립 + 경계 발광)와 피격 플래시. 렌더러의 `MaterialPropertyBlock`은 `CharacterEffects` 한 곳에서만 다뤄 선딜 틴트와 겹치지 않고, 효과가 끝나면 제거한다.
 - **효과음:** `CombatAudio`가 `EventBus`만 구독해 타격·피격·범위 타격·사망음을 낸다. `AudioSource`는 8개를 돌려 쓰고, 같은 소리는 짧은 간격 안에 겹치지 않는다. 음원은 [Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds) (CC0).
 - **저장:** `SaveSystem`이 최고 클리어 기록·음량·랭킹 이름을 JSON(`persistentDataPath/save.json`)으로 남긴다. 백그라운드 진입과 종료 때 저장하고, 파일이 깨졌으면 기본값으로 시작한다.
+- **스킬 데이터 에디터:** `SkillData` 인스펙터가 판정 방식에 필요한 값만 보여주고, 데미지·타격 시점 계산, 설정 검사(트리거 오타·타격 이벤트 누락 등), 스킬 비교 표, Scene 뷰 판정 범위를 제공한다 (`Assets/Editor/`).
 - **NavMesh AI:** `NavMeshAgent` 순찰·추격, 탐지·추격 포기 거리 히스테리시스, 공격 선딜 경고(모델 틴트 + 범위 공격 시 바닥 범위 원).
 - **모바일 대응:** Canvas Scale With Screen Size(1920×1080), `SafeAreaFitter`, 가로 전용 고정, IL2CPP + .NET Standard 2.1 + ASTC.
 
