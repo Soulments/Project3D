@@ -48,6 +48,8 @@ public static partial class TestMain
         await Run("GetTopAsync builds the url and parses entries", GetTop);
         await Run("float elapsed time is serialized without precision noise", FloatFormatting);
 
+        await RunTokenTests();
+
         await RunPresenterTests();
 
         // 실제 서버와 통합
@@ -57,6 +59,7 @@ public static partial class TestMain
         await Run("[integration] unreachable server maps to Offline", IntegrationOffline);
         await Run("[integration] unresponsive server maps to Timeout with real timers", IntegrationRealTimeout);
         await Run("[integration] special characters in names survive the round trip", IntegrationNames);
+        await RunTokenIntegrationTests();
 
         GC.Collect();
         GC.WaitForPendingFinalizers();

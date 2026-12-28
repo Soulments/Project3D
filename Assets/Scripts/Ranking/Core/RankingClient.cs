@@ -44,6 +44,19 @@ public sealed class RankingClient : IRankingClient
         return SendWithRetryAsync(request, ParseReceipt, cancellationToken);
     }
 
+    public Task<RankingResult<string>> StartRunAsync(CancellationToken cancellationToken = default)
+        => SendWithRetryAsync(new HttpRequest("POST", _baseUrl + "/runs/start"), ParseRunToken, cancellationToken);
+
+    public Task<RankingResult<string>> FinishRunAsync(string runToken, CancellationToken cancellationToken = default)
+    {
+        if (runToken == null) throw new ArgumentNullException(nameof(runToken));
+        if (runToken.Length == 0)
+            return Task.FromResult(RankingResult<string>.Fail(RankingFailure.Rejected, "runToken이 비어 있습니다.", 0));
+
+        var request = new HttpRequest("POST", _baseUrl + "/runs/" + Uri.EscapeDataString(runToken) + "/finish");
+        return SendWithRetryAsync(request, ParseRunToken, cancellationToken);
+    }
+
     public Task<RankingResult<RankingList>> GetTopAsync(int top, CancellationToken cancellationToken = default)
     {
         if (top < 1)
@@ -222,6 +235,8 @@ public sealed class RankingClient : IRankingClient
         sb.Append(",\"elapsedSeconds\":").Append(s.ElapsedSeconds.ToString("R", CultureInfo.InvariantCulture));
         sb.Append(",\"killCount\":").Append(s.KillCount.ToString(CultureInfo.InvariantCulture));
         sb.Append(",\"totalDeaths\":").Append(s.TotalDeaths.ToString(CultureInfo.InvariantCulture));
+        if (!string.IsNullOrEmpty(s.RunToken))
+            sb.Append(",\"runToken\":").Append(MiniJson.Quote(s.RunToken));
         sb.Append('}');
         return sb.ToString();
     }
@@ -233,6 +248,13 @@ public sealed class RankingClient : IRankingClient
         int? rank = MiniJson.GetNullableInt(obj, "rank");
         if (rank.HasValue && rank.Value < 1) throw new FormatException("rank는 1 이상이어야 합니다.");
         return new SubmitReceipt(requestId, rank, MiniJson.GetInt(obj, "totalRanked"), MiniJson.GetBool(obj, "duplicate"));
+    }
+
+    private static string ParseRunToken(string body)
+    {
+        string token = MiniJson.GetString(MiniJson.AsObject(MiniJson.Parse(body), "판 토큰 응답"), "runToken");
+        if (token.Length == 0) throw new FormatException("runToken이 비어 있습니다.");
+        return token;
     }
 
     private static RankingList ParseRankingList(string body)
@@ -279,4 +301,68 @@ public sealed class RankingClient : IRankingClient
         public static Attempt Failed(RankingFailure failure, string message, bool retryable)
             => new Attempt(null, failure, message, retryable, 0, "");
     }
+}
+
+/// <summary>
+/// 한 판의 토큰 — 시작·종료 호출이 모두 지연 없이 성공한 판에만 토큰을 돌려준다. 판마다 새로 만든다
+///
+/// 서버는 요청이 도착한 시각으로 시간을 재므로, 호출이 늦게 도착하면 정상 플레이도 허용 오차를 넘어 거절된다
+/// 첫 시도에 MaxCallDelay 안에 성공하지 못하면 토큰을 버리고, 그 판은 토큰 없이(미검증) 등록한다
+/// 호출 지연은 각각 0~MaxCallDelay라 서버와 클라이언트의 시간 차이도 MaxCallDelay를 넘지 않는다
+/// </summary>
+public sealed class RunTokenSession
+{
+    /// <summary>서버의 ElapsedToleranceSeconds(기본 2초)보다 작아야 한다</summary>
+    public static readonly TimeSpan MaxCallDelay = TimeSpan.FromSeconds(1.5);
+
+    private readonly IRankingClient _client;
+    private readonly Func<TimeSpan> _clock;
+    private Task<string> _start;
+    private Task<string> _finish;
+
+    /// <param name="clock">단조 증가하는 경과 시간. 생략하면 Stopwatch, 테스트에서는 가짜를 넣는다</param>
+    public RunTokenSession(IRankingClient client, Func<TimeSpan> clock = null)
+    {
+        _client = client ?? throw new ArgumentNullException(nameof(client));
+        if (clock == null)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            clock = () => watch.Elapsed;
+        }
+        _clock = clock;
+    }
+
+    /// <summary>판을 시작하는 순간에 부른다. 기다리지 않아도 된다</summary>
+    public Task StartAsync(CancellationToken cancellationToken = default)
+        => _start ??= StartCoreAsync(cancellationToken);
+
+    /// <summary>
+    /// 클리어·사망한 순간에 부른다. 등록에 쓸 토큰을, 쓸 수 없으면 null을 돌려준다
+    /// 다시 부르면 처음 호출의 결과를 돌려준다. 씬 전환에 취소되는 토큰을 넘기면 종료 호출이 끊긴다
+    /// </summary>
+    public Task<string> FinishAsync(CancellationToken cancellationToken = default)
+    {
+        if (_start == null) return Task.FromResult<string>(null);
+        return _finish ??= FinishCoreAsync(_clock(), cancellationToken);
+    }
+
+    private async Task<string> StartCoreAsync(CancellationToken cancellationToken)
+    {
+        TimeSpan startedAt = _clock();
+        RankingResult<string> result = await _client.StartRunAsync(cancellationToken);
+        return IsPrompt(result, startedAt) ? result.Value : null;
+    }
+
+    private async Task<string> FinishCoreAsync(TimeSpan endedAt, CancellationToken cancellationToken)
+    {
+        // 시작 응답을 기다리는 시간도 종료 호출의 지연에 들어가므로 endedAt부터 잰다
+        string token = await _start;
+        if (token == null) return null;
+
+        RankingResult<string> result = await _client.FinishRunAsync(token, cancellationToken);
+        return IsPrompt(result, endedAt) ? token : null;
+    }
+
+    private bool IsPrompt(RankingResult<string> result, TimeSpan since)
+        => result.IsSuccess && result.Attempts == 1 && _clock() - since <= MaxCallDelay;
 }

@@ -14,7 +14,11 @@ public sealed class RunSubmission
     public int KillCount { get; }
     public int TotalDeaths { get; }
 
-    public RunSubmission(string requestId, string playerName, bool isCleared, float elapsedSeconds, int killCount, int totalDeaths)
+    /// <summary>서버가 발급한 판 토큰. 없으면 null이고, 서버는 그 기록을 미검증으로 저장한다</summary>
+    public string RunToken { get; }
+
+    public RunSubmission(string requestId, string playerName, bool isCleared, float elapsedSeconds, int killCount, int totalDeaths,
+        string runToken = null)
     {
         RequestId = requestId ?? throw new ArgumentNullException(nameof(requestId));
         PlayerName = playerName ?? throw new ArgumentNullException(nameof(playerName));
@@ -22,11 +26,13 @@ public sealed class RunSubmission
         ElapsedSeconds = elapsedSeconds;
         KillCount = killCount;
         TotalDeaths = totalDeaths;
+        RunToken = runToken;
     }
 
     /// <summary>새 요청 ID(GUID)를 발급해 만든다. 같은 기록을 다시 보낼 때는 새로 만들지 말고 이 객체를 재사용한다</summary>
-    public static RunSubmission Create(string playerName, bool isCleared, float elapsedSeconds, int killCount, int totalDeaths)
-        => new RunSubmission(Guid.NewGuid().ToString("N"), playerName, isCleared, elapsedSeconds, killCount, totalDeaths);
+    public static RunSubmission Create(string playerName, bool isCleared, float elapsedSeconds, int killCount, int totalDeaths,
+        string runToken = null)
+        => new RunSubmission(Guid.NewGuid().ToString("N"), playerName, isCleared, elapsedSeconds, killCount, totalDeaths, runToken);
 }
 
 /// <summary>등록 결과 — 서버가 돌려준 순위 정보</summary>
