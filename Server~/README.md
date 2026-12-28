@@ -3,8 +3,8 @@
 결과 화면의 `RunResult`(클리어 여부·클리어 시간·처치 수·누적 사망)를 소형 REST 서버에 등록하고 상위 기록을 조회한다.
 서버는 ASP.NET Core minimal API, 클라이언트는 `UnityWebRequest` + UniTask다.
 
-> **먼저 읽을 한계:** 이 프로젝트에는 서버 권위가 없다. 클리어 시간은 **클라이언트가 계산해서 보낸 값**이라 서버가 진위를 확인할 수 없다.
-> 서버는 "그럴듯한 값인가"(음수, 상한 초과, 비정상적으로 빠른 시간)만 거른다. 자세한 내용은 [한계](#한계) 참고.
+> **먼저 읽을 한계:** 이 프로젝트에는 서버 권위가 없다. 판 토큰을 보낸 요청은 클라이언트의 클리어 시간을 **서버가 시작·종료 호출 사이에서 잰 시간과 교차 검증**하지만,
+> 실제로 플레이했는지는 확인하지 못한다. 기본 설정(`RequireRunToken=false`)은 토큰 없는 요청도 받고, **게임은 아직 토큰을 보내지 않는다.** 자세한 내용은 [한계](#한계) 참고.
 
 폴더 이름 끝의 `~` 때문에 Unity는 이 폴더를 임포트하지 않는다.
 
@@ -22,6 +22,7 @@ Assets/Scripts/Ranking/
 ├─ Core/                   UnityEngine 비의존 순수 C# — 재시도·타임아웃·실패 분류
 │   ├─ IRankingClient, RankingClient   등록/조회 + 재시도 로직
 │   ├─ IHttpTransport, IAsyncDelay     전송/지연 추상화 (경계)
+│   ├─ RunTokenSession                 판 토큰을 등록에 쓸 수 있는지 판단
 │   ├─ RankingResult<T>, RankingFailure 성공/실패를 값으로 반환
 │   └─ MiniJson                        응답 해석용 최소 JSON 파서
 └─ Unity/                  얇은 어댑터
@@ -64,9 +65,25 @@ dotnet run --project Server~/RankingClient.Tests --no-build
 
 | 메서드 | 경로 | 설명 |
 |---|---|---|
+| `POST` | `/runs/start` | 판 시작. 판 토큰 발급 |
+| `POST` | `/runs/{token}/finish` | 판 종료(클리어·사망) |
 | `POST` | `/runs` | 한 판의 결과 등록 |
 | `GET` | `/rankings?top=N` | 순위 상위 N개 조회 (기본 10, 1~100) |
 | `GET` | `/health` | 생존 확인 |
+
+### POST /runs/start, POST /runs/{token}/finish
+
+요청 본문은 없다. 응답은 두 호출 모두 `{"runToken":"<32자리 16진수>"}`이다. 서버는 두 호출이 도착한 시각을 단조 시계(`TimeProvider.GetTimestamp`)로 재므로, 서버의 시스템 시각이 바뀌어도 판 시간은 달라지지 않는다.
+
+| 호출 | 상태 | 의미 | 오류 코드 |
+|---|---|---|---|
+| start | `201` | 토큰 발급 | |
+| start | `507` | 대기 중인 판이 한도에 도달 | `too_many_pending_runs` |
+| finish | `200` | 끝 시각 기록. 다시 불러도 **처음 값을 유지** | |
+| finish | `404` | 없거나 만료되었거나 이미 등록에 쓰인 토큰 | `run_not_found` |
+
+start는 호출할 때마다 새 토큰을 만든다. 재시도로 남은 토큰은 쓰이지 않고 만료된다.
+대기 중인 토큰은 메모리에만 두므로 **서버를 재시작하면 모두 사라진다.** 길어야 몇 시간짜리 값이고, 단조 시계 값은 재부팅을 넘어 비교할 수 없어 저장하지 않았다.
 
 ### POST /runs
 
@@ -77,13 +94,17 @@ dotnet run --project Server~/RankingClient.Tests --no-build
   "isCleared": true,
   "elapsedSeconds": 123.4,
   "killCount": 6,
-  "totalDeaths": 0
+  "totalDeaths": 0,
+  "runToken": "3f9c1b0e7a2d4c58a1b6e0d9c4f27a11"
 }
 ```
 
+- `runToken`: **선택.** `/runs/start`에서 받은 토큰. 있으면 `RequireRunToken` 값과 상관없이 검사한다.
+  종료 호출까지 된 토큰이어야 하고, `elapsedSeconds`와 서버가 잰 시간의 차이가 `ElapsedToleranceSeconds` 이내여야 한다.
+  토큰은 **등록에 성공할 때 소비**된다. 거절된 요청은 토큰을 소비하지 않는다. 같은 `requestId`·같은 내용의 재시도는 토큰이 소비된 뒤에도 `200`이다.
 - `requestId`: **클라이언트가 생성하는 멱등 키.** 8~64자, 영문·숫자·`-`·`_`. 재시도할 때 같은 값을 보낸다.
 - `playerName`: 앞뒤 공백을 제거한 뒤 1~16자, 제어 문자 불가. (`RunResult`에는 이름이 없어 이 API에서 추가한 필드다.)
-- 나머지 네 필드는 `RunResult`의 `IsCleared`, `ElapsedSeconds`, `KillCount`, `TotalDeaths`에 대응한다.
+- `isCleared`, `elapsedSeconds`, `killCount`, `totalDeaths` 네 필드는 `RunResult`의 `IsCleared`, `ElapsedSeconds`, `KillCount`, `TotalDeaths`에 대응한다.
 
 | 상태 | 의미 | 본문 |
 |---|---|---|
@@ -94,6 +115,10 @@ dotnet run --project Server~/RankingClient.Tests --no-build
 | `413` | 본문이 한도(2048바이트) 초과 | `payload_too_large` |
 | `415` | `Content-Type` 이 `application/json` 이 아님 | `unsupported_media_type` |
 | `422` | 값 검증 실패 | `validation_failed` + `fields` |
+| `422` | `RequireRunToken=true`인데 `runToken`이 없음 | `run_token_required` |
+| `422` | 없거나 만료되었거나 이미 사용한 `runToken` | `run_token_invalid` |
+| `422` | 종료 호출이 없는 판 | `run_not_finished` |
+| `422` | `elapsedSeconds`가 서버가 잰 시간과 허용 오차를 넘게 다름 | `elapsed_mismatch` |
 | `507` | 저장 한도(기본 10,000건) 도달 | `store_full` |
 
 `rank`는 클리어한 기록에만 있다. 클리어하지 못한 판은 등록은 되지만(`201`) 순위에는 오르지 않아 `rank`가 `null`이다.
@@ -111,12 +136,13 @@ dotnet run --project Server~/RankingClient.Tests --no-build
 {
   "totalRanked": 1,
   "entries": [
-    { "rank": 1, "playerName": "Hero", "elapsedSeconds": 123.4, "killCount": 6, "submittedAt": "2026-12-09T05:48:14.1700737+00:00" }
+    { "rank": 1, "playerName": "Hero", "elapsedSeconds": 123.4, "killCount": 6, "submittedAt": "2026-12-09T05:48:14.1700737+00:00", "verified": false }
   ]
 }
 ```
 
 순위는 **클리어 시간이 짧은 순 → 처치 수가 많은 순 → 먼저 등록한 순**이다. 마지막 기준이 있어 동률이어도 순위가 겹치지 않는다.
+`verified`는 판 토큰 검사를 통과해 등록된 기록이면 `true`다. 순위는 `verified`와 상관없이 함께 매기고, 게임 화면은 이 값을 표시하지 않는다.
 `top`이 정수가 아니거나 1~100을 벗어나면 `422`.
 
 ### 서버 검증 한도 (`appsettings.json`의 `Ranking`)
@@ -130,6 +156,10 @@ dotnet run --project Server~/RankingClient.Tests --no-build
 | `MaxPlayerNameLength` | 16 | |
 | `MaxBodyBytes` | 2048 | |
 | `MaxStoredRuns` | 10000 | |
+| `RequireRunToken` | `false` | `true`면 토큰 없는 등록을 거절 |
+| `ElapsedToleranceSeconds` | 2 | `MinClearSeconds`보다 작아야 한다. 크면 시작 직후 끝낸 판이 통과한다 |
+| `MaxPendingRuns` | 10000 | 시작했고 아직 등록하지 않은 판의 최대 수 |
+| `PendingRunTtlSeconds` | 7200 | 시작부터의 만료 시간. `MaxElapsedSeconds`에 이름 입력 시간을 더한 것보다 길어야 한다 |
 | `StorePath` | `null` | `null`이면 메모리에만 저장 |
 
 기본값은 이 게임의 실제 클리어 시간을 측정해서 정한 것이 아니라 임의로 둔 값이다. 던전 구성이 바뀌면 `MinClearSeconds`부터 조정해야 한다.
@@ -153,6 +183,28 @@ if (ServiceLocator.TryGet(out RankingService ranking))
   최악의 경우 대기는 약 16.5초(3×5 + 0.5 + 1)이므로 **UI는 이 호출을 기다리지 않고 진행**하도록 쓴다.
 - 결과 씬의 랭킹 패널(`RankingPanelUI` + `RankingPanelPresenter`)이 이 서비스를 호출한다. 상위 5개를 조회하고, 클리어한 판은 이름(영문·숫자 16자)을 입력해 등록한다.
   등록에 실패하면 이름을 잠근 채 다시 보낼 수 있어 같은 요청 ID가 유지된다(서버가 거절한 경우만 이름 수정 가능).
+
+### 판 토큰
+
+```csharp
+var run = new RunTokenSession(client);   // 판마다 새로 만든다
+_ = run.StartAsync();                    // 판을 시작하는 순간
+Task<string> token = run.FinishAsync();  // 클리어·사망한 순간
+// 등록할 때
+var submission = RunSubmission.Create(name, cleared, elapsed, kills, deaths, await token);
+```
+
+`FinishAsync`는 시작과 종료가 **모두 첫 시도에 1.5초 안에** 성공했을 때만 토큰을 돌려주고, 아니면 `null`이다.
+`null`이면 토큰 없이 등록되어 미검증 기록이 된다(`RequireRunToken=true`면 거절된다).
+게임(`DungeonRunController`, `RankingService`)에는 아직 연결하지 않았다.
+
+#### 허용 오차 2초의 근거
+
+서버가 잰 시간과 클라이언트가 잰 시간의 차이는 **종료 호출의 지연 − 시작 호출의 지연**이다.
+
+- 시작 호출은 재시도까지 가면 최대 약 16.5초 늦게 성공할 수 있다. 이만큼을 오차로 덮으면 `MinClearSeconds`(5초)보다 커져서, 시작 직후 끝낸 판이 통과한다.
+- 그래서 오차를 키우지 않고, 지연이 크거나 재시도한 판은 **토큰을 버린다.** 쓰는 토큰은 두 지연이 각각 0~1.5초이므로 차이도 1.5초를 넘지 않는다.
+- 남는 0.5초는 프레임 시점 차이 등을 위한 여유다. 1.5초와 2초는 측정해서 정한 값이 아니다.
 
 ### 실패 분류
 
@@ -183,7 +235,7 @@ if (ServiceLocator.TryGet(out RankingService ranking))
 - **선택:** 로직을 **UnityEngine 비의존 순수 C#**(`RankingClient`)과 **얇은 어댑터**(`UnityWebRequestTransport`)로 나누고, 경계를 `IHttpTransport`로 둔다.
   게임 타입(`RunResult`)도 코어에 들이지 않고 전송용 `RunSubmission`으로 바꿔 넘긴다.
   코어의 소스는 `RankingClient.Core` 프로젝트에서 .NET Standard 2.1 + C# 9 로 컴파일해 Unity 6이 허용하는 범위 안에 있는지 점검한다.
-- **결과:** 가짜 전송 계층으로 재시도·백오프·타임아웃·취소·실패 분류를 에디터 없이 테스트한다(28개).
+- **결과:** 가짜 전송 계층으로 재시도·백오프·타임아웃·취소·실패 분류를 에디터 없이 테스트한다.
   코어에 결함을 일부러 넣는 변이 점검(503 재시도 제외, 타임아웃 시 abort 누락, 백오프 상한 제거 등 5종)에서 테스트가 전부 실패로 잡아냈다.
 
 ### 타임아웃·대기를 `Task.Delay`로 만들면 WebGL에서 멈춘다
@@ -233,11 +285,18 @@ if (ServiceLocator.TryGet(out RankingService ranking))
 
 ## 한계
 
-- **서버 권위 부재: 클리어 시간을 신뢰할 수 없다.** 시간은 클라이언트가 `Time.unscaledTime`으로 재서 보낸다. 요청을 직접 만들면 아무 값이나 올릴 수 있다.
-  서버가 하는 일은 음수·상한 초과·`MinClearSeconds` 미만 같은 비정상 값을 거르는 것뿐이다. `MinClearSeconds` 이상이면서 거짓인 값은 구분할 수 없다.
-  진짜 부정 방지에는 전투를 서버가 시뮬레이션하거나, 입력·이벤트 로그를 보내 서버가 재현·검증하는 구조가 필요하며 이 프로젝트의 범위 밖이다.
+- **서버 권위 부재: 클리어 시간은 서버가 잰 시간과 맞는지까지만 확인한다.** 시간은 클라이언트가 `Time.unscaledTime`으로 재서 보내고, 서버는 토큰이 있는 요청에 한해 자기가 잰 시간과 교차 검증한다.
+  - **막는 것** (`RequireRunToken=true`일 때): 시작과 끝을 서버가 재므로, 실제로 걸리지 않은 시간을 한 번의 요청으로 올릴 수 없다. 속이려면 판 시간만큼(허용 오차 2초는 덜) 실제로 기다려야 한다.
+  - **기본 설정(`false`)에서는 막지 못한다.** 토큰을 빼고 보내면 전처럼 아무 시간이나 등록된다. 달라지는 것은 `verified=false` 표시뿐이고 순위에는 함께 오른다.
+    게임이 아직 토큰을 보내지 않아 기본값을 `false`로 두었고, 지금 게임이 등록하는 기록은 모두 미검증이다.
+  - **못 막는 것:** 실제로 플레이했는지, `killCount`와 `totalDeaths`가 맞는지, 기다리기만 하고 낸 기록은 검증하지 못한다.
+    `MinClearSeconds=5`는 여전히 실제 측정값이 아니라 임의의 값이라, 시작 호출 뒤 약 3초를 기다려 5초 클리어를 올릴 수 있다.
+  - 진짜 부정 방지에는 전투를 서버가 시뮬레이션하거나, 입력·이벤트 로그를 보내 서버가 재현·검증하는 구조가 필요하며 이 프로젝트의 범위 밖이다.
+- **정상 플레이가 미검증이 되거나 거절될 수 있다.** 시작·종료 호출이 늦거나 재시도한 판은 토큰을 쓰지 않는다.
+  이름을 입력하는 동안 서버가 재시작되거나 토큰이 만료되면 등록이 거절되며, 클라이언트는 토큰을 빼고 다시 보내지 않는다.
 - **인증 없음.** 누구나 아무 이름으로 등록할 수 있고, 한 사람이 요청 ID만 바꿔 계속 올릴 수 있다. 속도 제한(rate limit)도 없다.
-  `MaxStoredRuns`는 메모리 무한 증가를 막는 안전장치일 뿐이라, 악의적으로 채우면 정상 사용자의 등록이 `507`로 막힌다.
+  `MaxStoredRuns`와 `MaxPendingRuns`는 메모리 무한 증가를 막는 안전장치일 뿐이라, 악의적으로 채우면 정상 사용자의 등록이나 판 시작이 `507`로 막힌다.
+  대기 토큰은 최대 2시간 자리를 차지하고, `RequireRunToken=true`라면 그동안 새 판은 등록할 수 없다.
 - **평문 HTTP.** TLS가 없다. 공개 서버로 쓰려면 리버스 프록시 등으로 HTTPS를 붙여야 한다.
 - **영속성이 약하다.** 단일 프로세스·단일 파일을 전제로 한다. 저장소 전체를 하나의 lock으로 직렬화하므로 동시성 확장이 안 되고, 파일은 기록이 늘어도 압축하지 않는다.
   여러 서버 인스턴스를 띄우면 중복 방지도 인스턴스 안에서만 유효하다.
@@ -250,7 +309,10 @@ if (ServiceLocator.TryGet(out RankingService ranking))
 - Windows 11, .NET SDK 10 + .NET 8 런타임: 서버 API 테스트 13개(15회 연속), 클라이언트 코어 테스트 28개 통과.
 - 랭킹 패널 Presenter 테스트 8개를 더해 36개 통과 (Windows, 2026-12-11).
 - Linux, .NET SDK 8.0.134: 같은 테스트 통과 (413 응답의 `Connection: close` 추가 전).
-- Unity 6000.3.13f1 Editor Play 모드: 로컬 서버로 등록·조회·거절(422)·오프라인·복구를 확인했다 (`docs/measurements.md` 11).
+- Linux, .NET SDK 8.0.134 (2026-12-28, 판 토큰 추가 후): 서버 테스트 28개, 클라이언트 테스트 46개(코어 38 + Presenter 8) 10회 반복 통과, `RankingClient.Core` 빌드 경고 0.
+  시간 비교·토큰 소비·만료·lock·토큰 사용 판단을 일부러 깨는 변이를 넣어 테스트가 실패하는 것을 확인했다. `RunSessions` 내부 lock은 변이 확인을 하지 않았다.
+- Unity 6000.3.13f1 Editor Play 모드: 로컬 서버로 등록·조회·거절(422)·오프라인·복구를 확인했다 (`docs/measurements.md` 11). 판 토큰 추가 전의 확인이다.
   `Allow downloads over HTTP`가 꺼진 상태에서도 에디터의 `http://localhost` 요청은 동작했다.
 
-**검증하지 못한 것:** WebGL·Android 빌드에서의 동작, 다른 기기에서 PC의 IP로 접속하는 경우(평문 HTTP 허용 설정이 필요할 수 있다), 선택 항목이던 버전 체크/점검 상태 API는 만들지 않았다.
+**검증하지 못한 것:** 판 토큰 추가 후의 Unity 컴파일, 게임과의 연결, Windows에서의 테스트, `UnityWebRequestTransport`의 본문 없는 POST,
+앱이 백그라운드에 다녀온 판에서 `Time.unscaledTime`과 서버 시간의 차이, WebGL·Android 빌드에서의 동작, 다른 기기에서 PC의 IP로 접속하는 경우(평문 HTTP 허용 설정이 필요할 수 있다), 선택 항목이던 버전 체크/점검 상태 API는 만들지 않았다.
