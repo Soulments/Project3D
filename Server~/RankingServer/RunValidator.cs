@@ -2,7 +2,7 @@
 
 /// <summary>
 /// 요청 값 검증 — 형식(누락·범위)과 비정상 값(음수·상한 초과·비정상적으로 빠른 클리어)을 거른다
-/// 서버 권위가 없으므로 "그럴듯한 값인가"만 확인할 수 있고, 클라가 거짓 값을 보내는 것은 막지 못한다
+/// 여기서는 "그럴듯한 값인가"만 확인한다. 서버가 잰 시간과의 비교는 RunSessions가 한다
 /// </summary>
 public static class RunValidator
 {
@@ -61,7 +61,7 @@ public static class RunValidator
 
         if (errors.Count > 0) return false;
 
-        run = new ValidatedRun(requestId, name, request.IsCleared!.Value, request.ElapsedSeconds!.Value, request.KillCount!.Value, request.TotalDeaths!.Value);
+        run = new ValidatedRun(requestId, name, request.IsCleared!.Value, request.ElapsedSeconds!.Value, request.KillCount!.Value, request.TotalDeaths!.Value, request.RunToken);
         return true;
     }
 
@@ -77,4 +77,4 @@ public static class RunValidator
 }
 
 /// <summary>검증을 통과한 값 — 멱등 키(RequestId)와 내용 비교의 기준</summary>
-public sealed record ValidatedRun(string RequestId, string PlayerName, bool IsCleared, double ElapsedSeconds, int KillCount, int TotalDeaths);
+public sealed record ValidatedRun(string RequestId, string PlayerName, bool IsCleared, double ElapsedSeconds, int KillCount, int TotalDeaths, string? RunToken);

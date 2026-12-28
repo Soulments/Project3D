@@ -2,7 +2,7 @@
 
 namespace RankingServer;
 
-public enum AddStatus { Added, Duplicate, Conflict, Full }
+public enum AddStatus { Added, Duplicate, Conflict, Full, TokenRequired, TokenInvalid, RunNotFinished, ElapsedMismatch }
 
 public sealed record AddResult(AddStatus Status, RunRecord? Record, int? Rank, int TotalRanked);
 
@@ -29,13 +29,15 @@ public sealed class RunStore
     private readonly List<RunRecord> _ranked = new(); // RankOrder로 정렬 유지
     private readonly RankingOptions _options;
     private readonly TimeProvider _time;
+    private readonly RunSessions _sessions;
     private readonly ILogger<RunStore>? _logger;
     private long _nextSequence = 1;
 
-    public RunStore(RankingOptions options, TimeProvider time, ILogger<RunStore>? logger = null)
+    public RunStore(RankingOptions options, TimeProvider time, RunSessions sessions, ILogger<RunStore>? logger = null)
     {
         _options = options;
         _time = time;
+        _sessions = sessions;
         _logger = logger;
         LoadFromDisk();
     }
@@ -59,16 +61,23 @@ public sealed class RunStore
                     : new AddResult(AddStatus.Conflict, existing, null, _ranked.Count);
             }
 
+            // 토큰 검사는 중복 확인 뒤에 한다 — 토큰이 이미 소비된 등록의 재시도도 중복 응답을 받아야 한다
+            AddStatus? rejected = CheckToken(run);
+            if (rejected is AddStatus status)
+                return new AddResult(status, null, null, _ranked.Count);
+
             if (_byRequestId.Count >= _options.MaxStoredRuns)
                 return new AddResult(AddStatus.Full, null, null, _ranked.Count);
 
             var record = new RunRecord(run.RequestId, run.PlayerName, run.IsCleared, run.ElapsedSeconds,
-                run.KillCount, run.TotalDeaths, _time.GetUtcNow(), _nextSequence);
+                run.KillCount, run.TotalDeaths, _time.GetUtcNow(), _nextSequence, Verified: run.RunToken is not null);
 
             // 디스크 기록을 먼저 한다 — 실패하면 메모리를 바꾸지 않아 "응답은 실패인데 기록은 남는" 상태를 피한다
             AppendToDisk(record);
             _nextSequence++;
             Insert(record);
+            // 저장에 성공한 뒤에만 소비한다. 검사부터 여기까지 _gate 안이라 같은 토큰으로 두 건이 등록되지 않는다
+            if (run.RunToken is not null) _sessions.Consume(run.RunToken);
             return new AddResult(AddStatus.Added, record, RankOf(record), _ranked.Count);
         }
     }
@@ -82,10 +91,24 @@ public sealed class RunStore
             for (int i = 0; i < _ranked.Count && i < n; i++)
             {
                 RunRecord r = _ranked[i];
-                entries.Add(new RankingEntryDto(i + 1, r.PlayerName, r.ElapsedSeconds, r.KillCount, r.SubmittedAt));
+                entries.Add(new RankingEntryDto(i + 1, r.PlayerName, r.ElapsedSeconds, r.KillCount, r.SubmittedAt, r.Verified));
             }
             return (_ranked.Count, entries);
         }
+    }
+
+    private AddStatus? CheckToken(ValidatedRun run)
+    {
+        if (run.RunToken is null)
+            return _options.RequireRunToken ? AddStatus.TokenRequired : null;
+
+        return _sessions.Check(run.RunToken, run.ElapsedSeconds) switch
+        {
+            TokenCheck.Valid => null,
+            TokenCheck.NotFinished => AddStatus.RunNotFinished,
+            TokenCheck.ElapsedMismatch => AddStatus.ElapsedMismatch,
+            _ => AddStatus.TokenInvalid,
+        };
     }
 
     private void Insert(RunRecord record)

@@ -9,6 +9,7 @@ public sealed class SubmitRunRequest
     public double? ElapsedSeconds { get; set; }
     public int? KillCount { get; set; }
     public int? TotalDeaths { get; set; }
+    public string? RunToken { get; set; }
 }
 
 /// <summary>검증을 통과해 정규화된 한 판의 기록</summary>
@@ -20,11 +21,14 @@ public sealed record RunRecord(
     int KillCount,
     int TotalDeaths,
     DateTimeOffset SubmittedAt,
-    long Sequence);
+    long Sequence,
+    bool Verified = false);
 
 public sealed record SubmitRunResponse(string RequestId, int? Rank, int TotalRanked, bool Duplicate);
 
-public sealed record RankingEntryDto(int Rank, string PlayerName, double ElapsedSeconds, int KillCount, DateTimeOffset SubmittedAt);
+public sealed record RankingEntryDto(int Rank, string PlayerName, double ElapsedSeconds, int KillCount, DateTimeOffset SubmittedAt, bool Verified);
+
+public sealed record RunTokenResponse(string RunToken);
 
 public sealed record RankingListResponse(int TotalRanked, IReadOnlyList<RankingEntryDto> Entries);
 

@@ -33,6 +33,23 @@ public static class TestMain
             await Run("parallel duplicate requests register once", ParallelDuplicates);
             await Run("store limit returns 507", StoreFull);
             await Run("records survive restart and tolerate a corrupt line", () => Persistence(tmp));
+
+            // 판 토큰 (서버가 잰 시간)
+            await Run("start issues distinct unguessable-looking tokens", StartIssuesTokens);
+            await Run("honest run is verified and marked", HonestRunVerified);
+            await Run("elapsed time must match the server measurement within tolerance", ElapsedMismatch);
+            await Run("server time uses the monotonic clock, not wall clock", MonotonicClock);
+            await Run("second finish keeps the first end time", FinishTwice);
+            await Run("submit without finish is rejected and can be completed later", NotFinished);
+            await Run("unknown token is rejected", UnknownToken);
+            await Run("token is consumed once, same request retry stays 200", TokenConsumedOnce);
+            await Run("parallel submits with one token register exactly once", ParallelSameToken);
+            await Run("expired token is rejected", ExpiredToken);
+            await Run("pending run limit returns 507 and expired runs free the slots", PendingLimit);
+            await Run("RequireRunToken=false accepts tokenless runs as unverified", TokenOptional);
+            await Run("RequireRunToken=true rejects tokenless runs", TokenRequired);
+            await Run("full store does not consume the token", StoreFullKeepsToken);
+            await Run("verified flag survives restart, old lines load as unverified", () => VerifiedPersistence(tmp));
         }
         finally
         {
@@ -289,11 +306,246 @@ public static class TestMain
         }
     }
 
+    // ── 판 토큰 ──────────────────────────────────────
+
+    private static async Task StartIssuesTokens()
+    {
+        await using var server = await TestServer.StartAsync();
+        var res = await server.Http.PostAsync("/runs/start", null);
+        Eq(HttpStatusCode.Created, res.StatusCode, "status");
+        string first = (await Json(res)).GetProperty("runToken").GetString()!;
+        string second = await server.StartRun();
+        Eq(32, first.Length, "128-bit hex");
+        True(first != second, "tokens differ");
+    }
+
+    private static async Task HonestRunVerified()
+    {
+        var time = new FakeTime();
+        await using var server = await TestServer.StartAsync(time: time);
+        string token = await server.PlayRun(time, 100);
+        time.Advance(60); // 이름 입력 시간은 판 시간에 들어가지 않는다
+
+        var res = await server.Post(Body(elapsed: 100f, token: token));
+        Eq(HttpStatusCode.Created, res.StatusCode, "status");
+        var list = await Json(await server.Http.GetAsync("/rankings"));
+        Eq(true, list.GetProperty("entries")[0].GetProperty("verified").GetBoolean(), "verified");
+    }
+
+    private static async Task ElapsedMismatch()
+    {
+        var time = new FakeTime();
+        await using var server = await TestServer.StartAsync(time: time);
+
+        // 시작 직후 끝내고 긴 시간 주장
+        string instant = await server.PlayRun(time, 0);
+        await ExpectError(await server.Post(Body(id: "id-long-claim", elapsed: 100f, token: instant)), "elapsed_mismatch", "instant run claiming 100s");
+        // MinClearSeconds 이상인 값도 기다리지 않으면 통과하지 못한다
+        await ExpectError(await server.Post(Body(id: "id-min-claim0", elapsed: 5f, token: instant)), "elapsed_mismatch", "instant run claiming 5s");
+
+        // 오래 걸린 판에서 짧은 시간 주장
+        string slow = await server.PlayRun(time, 100);
+        await ExpectError(await server.Post(Body(id: "id-short-claim", elapsed: 50f, token: slow)), "elapsed_mismatch", "100s run claiming 50s");
+        await ExpectError(await server.Post(Body(id: "id-below-tol0", elapsed: 97.5f, token: slow)), "elapsed_mismatch", "2.5s below");
+        await ExpectError(await server.Post(Body(id: "id-above-tol0", elapsed: 102.5f, token: slow)), "elapsed_mismatch", "2.5s above");
+
+        // 거절은 토큰을 소비하지 않고, 허용 오차 경계는 통과한다
+        Eq(HttpStatusCode.Created, (await server.Post(Body(id: "id-edge-low00", elapsed: 98f, token: slow))).StatusCode, "2s below");
+        string other = await server.PlayRun(time, 100);
+        Eq(HttpStatusCode.Created, (await server.Post(Body(id: "id-edge-high0", elapsed: 102f, token: other))).StatusCode, "2s above");
+    }
+
+    private static async Task MonotonicClock()
+    {
+        var time = new FakeTime();
+        await using var server = await TestServer.StartAsync(time: time);
+        string token = await server.StartRun();
+        time.ShiftWallClock(3600); // 판 도중 서버의 벽시계가 바뀜 (NTP 보정, 수동 변경)
+        time.Advance(100);
+        await server.FinishRun(token);
+        Eq(HttpStatusCode.Created, (await server.Post(Body(elapsed: 100f, token: token))).StatusCode, "wall clock jump ignored");
+    }
+
+    private static async Task FinishTwice()
+    {
+        var time = new FakeTime();
+        await using var server = await TestServer.StartAsync(time: time);
+        string token = await server.PlayRun(time, 100);
+        time.Advance(30);
+        Eq(HttpStatusCode.OK, (await server.Finish(token)).StatusCode, "second finish succeeds");
+        await ExpectError(await server.Post(Body(id: "id-late-end-1", elapsed: 130f, token: token)), "elapsed_mismatch", "later end is ignored");
+        Eq(HttpStatusCode.Created, (await server.Post(Body(id: "id-first-end1", elapsed: 100f, token: token))).StatusCode, "first end kept");
+    }
+
+    private static async Task NotFinished()
+    {
+        var time = new FakeTime();
+        await using var server = await TestServer.StartAsync(time: time);
+        string token = await server.StartRun();
+        time.Advance(100);
+        await ExpectError(await server.Post(Body(elapsed: 100f, token: token)), "run_not_finished", "no finish call");
+        await server.FinishRun(token);
+        Eq(HttpStatusCode.Created, (await server.Post(Body(elapsed: 100f, token: token))).StatusCode, "after finish");
+    }
+
+    private static async Task UnknownToken()
+    {
+        await using var server = await TestServer.StartAsync();
+        foreach (string bad in new[] { "0123456789abcdef0123456789abcdef", "" })
+            await ExpectError(await server.Post(Body(token: bad)), "run_token_invalid", $"token <{bad}>");
+
+        var finish = await server.Finish("0123456789abcdef0123456789abcdef");
+        Eq(HttpStatusCode.NotFound, finish.StatusCode, "finish unknown");
+        Eq("run_not_found", (await Json(finish)).GetProperty("error").GetString(), "finish error code");
+    }
+
+    private static async Task TokenConsumedOnce()
+    {
+        var time = new FakeTime();
+        await using var server = await TestServer.StartAsync(time: time);
+        string token = await server.PlayRun(time, 100);
+        string body = Body(id: "id-consume-01", elapsed: 100f, token: token);
+
+        Eq(HttpStatusCode.Created, (await server.Post(body)).StatusCode, "first");
+        var retry = await server.Post(body);
+        Eq(HttpStatusCode.OK, retry.StatusCode, "retry after consume");
+        Eq(true, (await Json(retry)).GetProperty("duplicate").GetBoolean(), "duplicate");
+
+        await ExpectError(await server.Post(Body(id: "id-consume-02", elapsed: 100f, token: token)), "run_token_invalid", "reuse with another requestId");
+        Eq(HttpStatusCode.NotFound, (await server.Finish(token)).StatusCode, "finish after consume");
+
+        var list = await Json(await server.Http.GetAsync("/rankings"));
+        Eq(1, list.GetProperty("totalRanked").GetInt32(), "one record");
+    }
+
+    private static async Task ParallelSameToken()
+    {
+        var time = new FakeTime();
+        await using var server = await TestServer.StartAsync(time: time);
+        string token = await server.PlayRun(time, 100);
+
+        // 첫 요청을 토큰 검사와 소비 사이에 붙잡아 두고 다른 요청이 그 틈에 들어오는지 본다
+        // lock이 있으면 아무도 못 들어와 500ms 뒤 혼자 진행하고, 없으면 두 번째가 들어와 둘 다 등록된다
+        int entered = 0;
+        using var second = new ManualResetEventSlim();
+        time.OnUtcNow = () =>
+        {
+            if (Interlocked.Increment(ref entered) == 1) second.Wait(TimeSpan.FromMilliseconds(500));
+            else second.Set();
+        };
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 20)
+            .Select(i => server.Post(Body(id: $"id-race-{i:00000}", elapsed: 100f, token: token))));
+        time.OnUtcNow = null;
+
+        Eq(1, results.Count(r => r.StatusCode == HttpStatusCode.Created), "exactly one 201");
+        Eq(19, results.Count(r => r.StatusCode == HttpStatusCode.UnprocessableEntity), "others 422");
+        var list = await Json(await server.Http.GetAsync("/rankings?top=100"));
+        Eq(1, list.GetProperty("totalRanked").GetInt32(), "one record");
+    }
+
+    private static async Task ExpiredToken()
+    {
+        var time = new FakeTime();
+        await using var server = await TestServer.StartAsync(o => o.PendingRunTtlSeconds = 200, time);
+        string finished = await server.PlayRun(time, 100);
+        string running = await server.StartRun();
+        time.Advance(200);
+
+        await ExpectError(await server.Post(Body(elapsed: 100f, token: finished)), "run_token_invalid", "expired after finish");
+        Eq(HttpStatusCode.NotFound, (await server.Finish(running)).StatusCode, "finish after expiry");
+    }
+
+    private static async Task PendingLimit()
+    {
+        var time = new FakeTime();
+        await using var server = await TestServer.StartAsync(o => { o.MaxPendingRuns = 2; o.PendingRunTtlSeconds = 200; }, time);
+        await server.StartRun();
+        time.Advance(100);
+        string second = await server.StartRun();
+
+        var full = await server.Http.PostAsync("/runs/start", null);
+        Eq(HttpStatusCode.InsufficientStorage, full.StatusCode, "over limit");
+        Eq("too_many_pending_runs", (await Json(full)).GetProperty("error").GetString(), "code");
+
+        time.Advance(100); // 첫 판만 만료
+        Eq(HttpStatusCode.Created, (await server.Http.PostAsync("/runs/start", null)).StatusCode, "expired slot reused");
+        Eq(HttpStatusCode.InsufficientStorage, (await server.Http.PostAsync("/runs/start", null)).StatusCode, "full again");
+
+        // 등록에 성공하면 자리가 난다
+        await server.FinishRun(second);
+        Eq(HttpStatusCode.Created, (await server.Post(Body(elapsed: 100f, token: second))).StatusCode, "submit");
+        Eq(HttpStatusCode.Created, (await server.Http.PostAsync("/runs/start", null)).StatusCode, "consumed slot reused");
+    }
+
+    private static async Task TokenOptional()
+    {
+        var time = new FakeTime();
+        await using var server = await TestServer.StartAsync(time: time);
+        Eq(HttpStatusCode.Created, (await server.Post(Body(id: "id-plain-0001", name: "Plain", elapsed: 100f))).StatusCode, "no token");
+        // 토큰을 보냈으면 옵션이 꺼져 있어도 검사한다
+        string token = await server.PlayRun(time, 100);
+        await ExpectError(await server.Post(Body(id: "id-liar-00001", elapsed: 10f, token: token)), "elapsed_mismatch", "token is still checked");
+
+        var list = await Json(await server.Http.GetAsync("/rankings"));
+        Eq(false, list.GetProperty("entries")[0].GetProperty("verified").GetBoolean(), "unverified");
+    }
+
+    private static async Task TokenRequired()
+    {
+        var time = new FakeTime();
+        await using var server = await TestServer.StartAsync(o => o.RequireRunToken = true, time);
+        await ExpectError(await server.Post(Body()), "run_token_required", "no token");
+
+        string token = await server.PlayRun(time, 100);
+        string body = Body(id: "id-required-1", elapsed: 100f, token: token);
+        Eq(HttpStatusCode.Created, (await server.Post(body)).StatusCode, "with token");
+        Eq(HttpStatusCode.OK, (await server.Post(body)).StatusCode, "retry");
+    }
+
+    private static async Task StoreFullKeepsToken()
+    {
+        var time = new FakeTime();
+        await using var server = await TestServer.StartAsync(o => o.MaxStoredRuns = 0, time);
+        string token = await server.PlayRun(time, 100);
+        Eq(HttpStatusCode.InsufficientStorage, (await server.Post(Body(elapsed: 100f, token: token))).StatusCode, "full");
+        Eq(HttpStatusCode.OK, (await server.Finish(token)).StatusCode, "token still pending");
+    }
+
+    private static async Task VerifiedPersistence(string tmp)
+    {
+        string path = Path.Combine(tmp, "verified.jsonl");
+        // verified 필드가 생기기 전에 저장한 줄
+        await File.WriteAllTextAsync(path,
+            "{\"requestId\":\"id-old-000001\",\"playerName\":\"Old\",\"isCleared\":true,\"elapsedSeconds\":90,\"killCount\":6,\"totalDeaths\":0,\"submittedAt\":\"2026-12-01T00:00:00+00:00\",\"sequence\":1}\n");
+
+        var time = new FakeTime();
+        await using (var first = await TestServer.StartAsync(o => o.StorePath = path, time))
+        {
+            string token = await first.PlayRun(time, 100);
+            Eq(HttpStatusCode.Created, (await first.Post(Body(id: "id-new-000001", name: "New", elapsed: 100f, token: token))).StatusCode, "new");
+        }
+
+        await using (var second = await TestServer.StartAsync(o => o.StorePath = path, time))
+        {
+            var entries = (await Json(await second.Http.GetAsync("/rankings"))).GetProperty("entries");
+            Eq(false, entries[0].GetProperty("verified").GetBoolean(), "old line");
+            Eq(true, entries[1].GetProperty("verified").GetBoolean(), "verified restored");
+        }
+    }
+
     // ── 보조 ─────────────────────────────────────────
 
+    private static async Task ExpectError(HttpResponseMessage res, string code, string what)
+    {
+        Eq(HttpStatusCode.UnprocessableEntity, res.StatusCode, what + " status");
+        Eq(code, (await Json(res)).GetProperty("error").GetString(), what + " code");
+    }
+
     /// <summary>기본값이 모두 유효한 요청 본문 — 테스트마다 바꿀 값만 넘긴다. 이스케이프가 필요한 name은 JSON 문자열 그대로 넣는다</summary>
-    private static string Body(string id = "id-default-0001", string name = "Hero", float elapsed = 100f, int kills = 6, int deaths = 0, bool cleared = true)
+    private static string Body(string id = "id-default-0001", string name = "Hero", float elapsed = 100f, int kills = 6, int deaths = 0, bool cleared = true, string? token = null)
         => "{" +
+           (token is null ? "" : $"\"runToken\":\"{token}\",") +
            $"\"requestId\":\"{id}\",\"playerName\":\"{name}\",\"isCleared\":{(cleared ? "true" : "false")}," +
            $"\"elapsedSeconds\":{elapsed.ToString("R", System.Globalization.CultureInfo.InvariantCulture)},\"killCount\":{kills},\"totalDeaths\":{deaths}" +
            "}";
@@ -336,9 +588,9 @@ internal sealed class TestServer : IAsyncDisposable
 
     private TestServer(WebApplication app, HttpClient http) { _app = app; Http = http; }
 
-    public static async Task<TestServer> StartAsync(Action<RankingOptions>? configure = null)
+    public static async Task<TestServer> StartAsync(Action<RankingOptions>? configure = null, TimeProvider? time = null)
     {
-        WebApplication app = RankingApp.Build(new[] { "--urls", "http://127.0.0.1:0", "--Logging:LogLevel:Default=Warning" }, configure);
+        WebApplication app = RankingApp.Build(new[] { "--urls", "http://127.0.0.1:0", "--Logging:LogLevel:Default=Warning" }, configure, time);
         await app.StartAsync();
         string address = app.Urls.First();
         return new TestServer(app, new HttpClient { BaseAddress = new Uri(address) });
@@ -348,6 +600,26 @@ internal sealed class TestServer : IAsyncDisposable
 
     public Task<HttpResponseMessage> PostRaw(string body, string contentType)
         => Http.PostAsync("/runs", new StringContent(body, Encoding.UTF8, contentType));
+
+    public async Task<string> StartRun()
+    {
+        var res = await Http.PostAsync("/runs/start", null);
+        res.EnsureSuccessStatusCode();
+        return (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("runToken").GetString()!;
+    }
+
+    public Task<HttpResponseMessage> Finish(string token) => Http.PostAsync($"/runs/{token}/finish", null);
+
+    public async Task FinishRun(string token) => (await Finish(token)).EnsureSuccessStatusCode();
+
+    /// <summary>시작 → seconds초 경과 → 종료까지 진행한 판의 토큰</summary>
+    public async Task<string> PlayRun(FakeTime time, double seconds)
+    {
+        string token = await StartRun();
+        time.Advance(seconds);
+        await FinishRun(token);
+        return token;
+    }
 
     public async ValueTask DisposeAsync()
     {

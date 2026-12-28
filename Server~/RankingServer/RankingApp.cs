@@ -16,6 +16,7 @@ public static class RankingApp
 
         builder.Services.AddSingleton(options);
         builder.Services.AddSingleton(time ?? TimeProvider.System);
+        builder.Services.AddSingleton<RunSessions>();
         builder.Services.AddSingleton<RunStore>();
 
         // 엔드포인트가 직접 크기를 검사해 JSON 오류를 돌려주고, Kestrel 한도는 그보다 약간 크게 둔 2차 안전장치
@@ -44,6 +45,20 @@ public static class RankingApp
             var (total, entries) = store.Top(top);
             return Results.Ok(new RankingListResponse(total, entries));
         });
+
+        app.MapPost("/runs/start", (RunSessions sessions) =>
+        {
+            string? token = sessions.Start();
+            // 자리는 만료 시간이 지나야 나므로 재시도 대상(429·503)이 아니라 저장 한도와 같은 507을 쓴다
+            return token is null
+                ? Error(StatusCodes.Status507InsufficientStorage, "too_many_pending_runs", "대기 중인 판이 한도에 도달했습니다.")
+                : Results.Json(new RunTokenResponse(token), statusCode: StatusCodes.Status201Created);
+        });
+
+        app.MapPost("/runs/{token}/finish", (string token, RunSessions sessions) =>
+            sessions.Finish(token)
+                ? Results.Ok(new RunTokenResponse(token))
+                : Error(StatusCodes.Status404NotFound, "run_not_found", "없거나 만료되었거나 이미 등록에 쓰인 판입니다."));
 
         app.MapPost("/runs", async (HttpContext context, RunStore store, RankingOptions opt) =>
         {
@@ -78,6 +93,10 @@ public static class RankingApp
                 AddStatus.Added => Results.Json(new SubmitRunResponse(run.RequestId, result.Rank, result.TotalRanked, false), statusCode: StatusCodes.Status201Created),
                 AddStatus.Duplicate => Results.Json(new SubmitRunResponse(run.RequestId, result.Rank, result.TotalRanked, true), statusCode: StatusCodes.Status200OK),
                 AddStatus.Conflict => Error(StatusCodes.Status409Conflict, "request_id_conflict", "같은 requestId로 다른 내용이 이미 등록되어 있습니다."),
+                AddStatus.TokenRequired => Error(StatusCodes.Status422UnprocessableEntity, "run_token_required", "runToken이 필요합니다."),
+                AddStatus.TokenInvalid => Error(StatusCodes.Status422UnprocessableEntity, "run_token_invalid", "없거나 만료되었거나 이미 사용한 runToken입니다."),
+                AddStatus.RunNotFinished => Error(StatusCodes.Status422UnprocessableEntity, "run_not_finished", "종료 호출이 없는 판입니다."),
+                AddStatus.ElapsedMismatch => Error(StatusCodes.Status422UnprocessableEntity, "elapsed_mismatch", "elapsedSeconds가 서버가 잰 시간과 맞지 않습니다."),
                 // 재시도해도 소용없는 상태이므로 재시도 대상인 503이 아니라 507을 쓴다
                 _ => Error(StatusCodes.Status507InsufficientStorage, "store_full", "저장 한도에 도달했습니다."),
             };
